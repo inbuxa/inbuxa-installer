@@ -642,3 +642,14 @@ func HolderOf(port int) string { return holderOf(port) }
 // PortHeldBy is nil when everything listening on a TCP port is process
 // pid's, and says what else is there otherwise.
 func PortHeldBy(port, pid int) error { return portHeldBy(port, pid) }
+
+// NoLoginShell is the shell for a service account that must never log in:
+// the system's nologin where it has one, else /bin/false.
+func NoLoginShell() string {
+	for _, p := range []string{"/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin"} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return "/bin/false"
+}

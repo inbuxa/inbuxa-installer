@@ -38,6 +38,7 @@ import (
 
 	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/deps"
 	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/discover"
+	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/host"
 	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/release"
 )
 
@@ -108,7 +109,7 @@ func (h hostServer) Install(ctx context.Context) (replaced bool, err error) {
 
 	if err := exec.CommandContext(ctx, "getent", "passwd", HostServerUser).Run(); err != nil {
 		if err := runQuiet(ctx, "useradd", "--system", "--user-group", "--no-create-home",
-			"--home-dir", h.home(), "--shell", nologin(), HostServerUser); err != nil {
+			"--home-dir", h.home(), "--shell", host.NoLoginShell(), HostServerUser); err != nil {
 			return false, fmt.Errorf("creating the %s user: %w", HostServerUser, err)
 		}
 		h.log.Info("user %s (system, no login)", HostServerUser)
@@ -370,15 +371,6 @@ func binaryVersion(ctx context.Context, path string) string {
 func isVersion(out, want string) bool {
 	f := strings.Fields(out)
 	return len(f) > 0 && f[0] == want
-}
-
-func nologin() string {
-	for _, p := range []string{"/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin"} {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	return "/bin/false"
 }
 
 func writeIfChanged(path, content string, mode os.FileMode) (bool, error) {
