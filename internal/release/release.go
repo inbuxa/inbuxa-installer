@@ -12,7 +12,7 @@ package release
 import "fmt"
 
 // ServerVersion is the inbuxa-server release this installer installs.
-const ServerVersion = "2026.11.26"
+const ServerVersion = "2026.11.30"
 
 // ServerImage is that release as a container image.
 const ServerImage = "registry.coffeylabs.org/inbuxa/inbuxa-server:" + ServerVersion
@@ -40,8 +40,8 @@ const CaddyImage = "docker.io/library/caddy@" + CaddyDigest
 // rather than fetched beside the download: a checksum that arrives with the
 // file only proves the file arrived.
 var ServerSHA256 = map[string]string{
-	"amd64": "3e1c682413e7e1a19fc532bfd6650b953e4c4fc604f4577464d4973d7c1d2f92",
-	"arm64": "ea31e25d044d5210c47f3397b212fe2c7aa9c54147340827ed1475a05c7e1a96",
+	"amd64": "49093c152f899e21a4bd0a5437d2c10c3efa9188b5b73a9f60fd55a16e4bda5f",
+	"arm64": "9cacfd5a7bb3754189e02d69c035975bec429e4d5385e7141f69159b7948d32b",
 }
 
 // ServerTarball is where the release's tarball for an architecture is.
