@@ -204,7 +204,7 @@ func Check(ctx context.Context, o Options) (Plan, error) {
 func Install(ctx context.Context, p Plan, o Options, log Log) error {
 	if !userExists(ctx) {
 		if err := run(ctx, "useradd", "--system", "--user-group", "--no-create-home",
-			"--home-dir", StateDir, "--shell", nologin(), User); err != nil {
+			"--home-dir", StateDir, "--shell", host.NoLoginShell(), User); err != nil {
 			return fmt.Errorf("creating the %s user: %w", User, err)
 		}
 		log.Info("user %s (system, no login)", User)
@@ -609,15 +609,6 @@ func fetchSmall(ctx context.Context, url string) (string, error) {
 func readFile(path string) string {
 	b, _ := os.ReadFile(path)
 	return string(b)
-}
-
-func nologin() string {
-	for _, p := range []string{"/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin"} {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	return "/bin/false"
 }
 
 func writeIfChanged(path, content string, mode os.FileMode) (bool, error) {

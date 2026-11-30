@@ -222,7 +222,7 @@ func (w hostWebmail) Install(ctx context.Context) error {
 	}
 	if err := exec.CommandContext(ctx, "getent", "passwd", HostWebmailUser).Run(); err != nil {
 		if err := runQuiet(ctx, "useradd", "--system", "--user-group", "--no-create-home",
-			"--home-dir", w.dir(), "--shell", nologin(), HostWebmailUser); err != nil {
+			"--home-dir", w.dir(), "--shell", host.NoLoginShell(), HostWebmailUser); err != nil {
 			return fmt.Errorf("creating the %s user: %w", HostWebmailUser, err)
 		}
 		w.log.Info("user %s (system, no login)", HostWebmailUser)
