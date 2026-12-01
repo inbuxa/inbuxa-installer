@@ -31,6 +31,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"syscall"
 
 	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/docker"
 	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/host"
@@ -65,13 +66,7 @@ func logDirs(onHost bool) (dir, other string) {
 func turnOnLogFiles(ctx context.Context, srv *jmap.Client, onHost, moved bool, cmp docker.Compose, log Log) error {
 	dir, other := logDirs(onHost)
 	if onHost {
-		if err := os.MkdirAll(dir, 0o750); err != nil {
-			return err
-		}
-		if err := runQuiet(ctx, "chown", HostServerUser+":"+HostServerUser, dir); err != nil {
-			return err
-		}
-		if err := os.Chmod(dir, 0o750); err != nil {
+		if err := hostLogDirFor(ctx, dir); err != nil {
 			return err
 		}
 	} else if err := cmp.Run(ctx, "exec", "-T", "server", "mkdir", "-p", "-m", "0750", dir); err != nil {
@@ -96,6 +91,27 @@ func turnOnLogFiles(ctx context.Context, srv *jmap.Client, onHost, moved bool, c
 		log.Info("a log file tracer set up in the console is kept as it is")
 	}
 	return nil
+}
+
+// hostLogDirFor makes the host's log directory and gives it to the server's
+// user. As with the server's own directories (INSTALLER-1), a directory that
+// is a symbolic link is refused rather than followed, chown is told -h, and
+// the mode is set through the directory itself, never through a link put in
+// its place: otherwise whoever can write /var/log could have the installer
+// give any directory to the server's user.
+func hostLogDirFor(ctx context.Context, dir string) error {
+	if err := plainDir(dir, 0o750); err != nil {
+		return err
+	}
+	if err := chownServer(ctx, "-h", HostServerUser+":"+HostServerUser, dir); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Chmod(0o750)
 }
 
 // LogFilesDue is whether the server installed here has not been given its
