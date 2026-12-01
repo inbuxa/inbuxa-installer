@@ -512,17 +512,9 @@ func join(args []string) int {
 	}
 	o.ServerURL = serverURL
 	if o.Domain == "" {
-		host := strings.TrimPrefix(strings.TrimPrefix(serverURL, "https://"), "http://")
-		host = strings.SplitN(strings.SplitN(host, "/", 2)[0], ":", 2)[0]
 		// A name gives its domain; an address gives none, and --domain
 		// (or --local) is needed then.
-		if net.ParseIP(host) == nil {
-			if _, rest, ok := strings.Cut(host, "."); ok && strings.Contains(rest, ".") {
-				o.Domain = rest
-			} else {
-				o.Domain = host
-			}
-		}
+		o.Domain = plan.DomainFromServerURL(serverURL)
 	}
 	o.Choices = append(o.Choices, plan.Choice{Component: plan.Server, Shape: plan.Skip})
 	for _, c := range []struct {
