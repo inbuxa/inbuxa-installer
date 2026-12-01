@@ -85,3 +85,26 @@ func TestTheSurveyOffersWhatTheInstallerCanAdd(t *testing.T) {
 		t.Errorf("a machine without systemd is offered a host webmail:\n%s", text)
 	}
 }
+
+func TestTheDomainComesFromTheServerAddress(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://mail.example.org":          "example.org",
+		"https://mail.example.org:8443/x":   "example.org",
+		"http://mail.example.org/":          "example.org",
+		"mail.example.org":                  "example.org",
+		"mail.example.org:443":              "example.org",
+		"https://example.org":               "example.org",
+		"https://mail":                      "mail",
+		"https://203.0.113.5":               "",
+		"https://203.0.113.5:443":           "",
+		"https://[2001:db8::1]":             "",
+		"https://[2001:db8::1]:443":         "",
+		"[2001:db8::1]:443":                 "",
+		"https://[fe80::1%25eth0]:443/jmap": "",
+		"":                                  "",
+	} {
+		if got := DomainFromServerURL(in); got != want {
+			t.Errorf("DomainFromServerURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

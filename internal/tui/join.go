@@ -328,7 +328,8 @@ func joinCommand(o plan.Options) string {
 	if o.Local {
 		args = append(args, "--local")
 	}
-	add("--domain", o.Domain, joinDomain(o.ServerURL))
+	// Left out when it is the domain `inbuxa join` takes from the address.
+	add("--domain", o.Domain, plan.DomainFromServerURL(o.ServerURL))
 	add("--console-host", o.ConsoleHost, "admin."+o.Domain)
 	add("--webmail-host", o.WebmailHost, "webmail."+o.Domain)
 	add("--email", o.ACMEEmail, "postmaster@"+o.Domain)
@@ -345,20 +346,6 @@ func joinCommand(o plan.Options) string {
 		args = append(args, "--replace")
 	}
 	return strings.Join(append(args, "--yes"), " ")
-}
-
-// joinDomain is the domain `inbuxa join` takes from the server's address
-// when --domain isn't given, so the command leaves it out when they agree.
-func joinDomain(serverURL string) string {
-	host := strings.TrimPrefix(strings.TrimPrefix(serverURL, "https://"), "http://")
-	host = strings.SplitN(strings.SplitN(host, "/", 2)[0], ":", 2)[0]
-	if net.ParseIP(host) != nil {
-		return ""
-	}
-	if _, rest, ok := strings.Cut(host, "."); ok && strings.Contains(rest, ".") {
-		return rest
-	}
-	return host
 }
 
 // startJoin carries out the join, as `inbuxa join` does after its check.

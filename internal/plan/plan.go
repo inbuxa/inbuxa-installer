@@ -12,6 +12,8 @@ package plan
 import (
 	"errors"
 	"fmt"
+	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -104,6 +106,32 @@ func (o Options) Shape(c Component) Shape {
 		}
 	}
 	return Skip
+}
+
+// DomainFromServerURL is the mail domain `inbuxa join` takes from the
+// server's address when --domain isn't given: mail.example.org gives
+// example.org, a name of two labels gives itself, and an IP address (or
+// anything that isn't an address) gives "", so the operator has to name the
+// domain. The scheme may be left out, as it may be on the Join screen.
+func DomainFromServerURL(s string) string {
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil {
+		return ""
+	}
+	host := u.Hostname()
+	if host == "" {
+		return ""
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return ""
+	}
+	if _, rest, ok := strings.Cut(host, "."); ok && strings.Contains(rest, ".") {
+		return rest
+	}
+	return host
 }
 
 // Defaults fills in the names that follow from the domain, leaving anything
