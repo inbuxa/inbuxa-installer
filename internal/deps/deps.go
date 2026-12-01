@@ -27,6 +27,7 @@
 package deps
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -520,7 +521,10 @@ func run(ctx context.Context, log io.Writer, name string, args ...string) error 
 func pipe(cmd *exec.Cmd, log io.Writer) error {
 	out := &prefixer{w: log}
 	cmd.Stdout, cmd.Stderr = out, out
-	if err := cmd.Run(); err != nil {
+	err := cmd.Run()
+	// A last line without a newline is often the one that says why it failed.
+	out.flush()
+	if err != nil {
 		return fmt.Errorf("%s: %w", strings.Join(cmd.Args, " "), err)
 	}
 	return nil
@@ -536,17 +540,29 @@ type prefixer struct {
 func (p *prefixer) Write(b []byte) (int, error) {
 	p.buf = append(p.buf, b...)
 	for {
-		i := strings.IndexByte(string(p.buf), '\n')
+		i := bytes.IndexByte(p.buf, '\n')
 		if i < 0 {
 			break
 		}
-		line := strings.TrimRight(string(p.buf[:i]), "\r")
+		p.line(p.buf[:i])
 		p.buf = p.buf[i+1:]
-		if strings.TrimSpace(line) != "" {
-			fmt.Fprintf(p.w, "    | %s\n", line)
-		}
 	}
 	return len(b), nil
+}
+
+// flush writes what is left after the last newline, once the command is done.
+func (p *prefixer) flush() {
+	if len(p.buf) > 0 {
+		p.line(p.buf)
+		p.buf = nil
+	}
+}
+
+func (p *prefixer) line(b []byte) {
+	line := strings.TrimRight(string(b), "\r")
+	if strings.TrimSpace(line) != "" {
+		fmt.Fprintf(p.w, "    | %s\n", line)
+	}
 }
 
 func goarch() string { return runtime.GOARCH }
