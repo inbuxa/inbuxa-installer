@@ -329,7 +329,10 @@ func replaceDir(dest string, install func() error, undo func(), log Log) error {
 	}
 	if err := install(); err != nil {
 		os.RemoveAll(dest)
-		os.Rename(prev, dest)
+		if rerr := os.Rename(prev, dest); rerr != nil {
+			log.Info("the previous release could not be put back in %s: %v", dest, rerr)
+			return fmt.Errorf("%w; the previous release could not be put back from %s to %s: %v", err, prev, dest, rerr)
+		}
 		undo()
 		log.Info("put the previous release back in %s", dest)
 		return fmt.Errorf("%w; the previous release was put back", err)
@@ -376,8 +379,12 @@ func upgradeWebmailHost(ctx context.Context, dir string, log Log) error {
 		return w.Start(ctx)
 	}, func() {
 		// The old release, with the environment it ran with.
-		os.WriteFile(w.envPath(), envBefore, 0o600)
-		w.Start(ctx)
+		if err := os.WriteFile(w.envPath(), envBefore, 0o600); err != nil {
+			log.Info("could not put back %s: %v", w.envPath(), err)
+		}
+		if err := w.Start(ctx); err != nil {
+			log.Info("could not start the previous webmail release: %v", err)
+		}
 	}, log)
 }
 

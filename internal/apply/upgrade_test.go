@@ -4,13 +4,16 @@
 package apply
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/docker"
 	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/plan"
 	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/release"
 	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/state"
@@ -112,6 +115,56 @@ func TestReplaceDirPutsTheOldOneBack(t *testing.T) {
 		t.Error("the previous release was kept after a good upgrade")
 	}
 }
+
+func TestReplaceDirSaysSoWhenTheOldOneCannotGoBack(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "console")
+	os.MkdirAll(dest, 0o755)
+	undone := false
+	log := &recLog{}
+	err := replaceDir(dest, func() error {
+		// The kept copy is gone, so there is nothing to rename back.
+		os.RemoveAll(dest + ".prev")
+		return errors.New("did not answer")
+	}, func() { undone = true }, log)
+	if err == nil || strings.Contains(err.Error(), "was put back") || !strings.Contains(err.Error(), dest+".prev") {
+		t.Fatalf("err = %v", err)
+	}
+	if undone {
+		t.Error("undo ran with no release to go back to")
+	}
+	if strings.Contains(log.String(), "put the previous release back in") {
+		t.Errorf("the log says the release was put back:\n%s", log)
+	}
+}
+
+func TestAMoveThatCannotPutTheDeploymentBackSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	keep := filepath.Join(dir, preMoveDir)
+	os.MkdirAll(keep, 0o700)
+	os.WriteFile(filepath.Join(keep, "compose.yaml"), []byte("services: {}\n"), 0o640)
+	// compose.yaml can't be written over a directory, and with no docker on
+	// PATH compose can't start.
+	os.MkdirAll(filepath.Join(dir, "compose.yaml"), 0o755)
+	t.Setenv("PATH", t.TempDir())
+	log := &recLog{}
+	m := &serverMove{dir: dir, cmp: docker.Compose{Dir: dir, Out: io.Discard}, log: log}
+	m.putDeploymentBack(context.Background())
+	got := log.String()
+	if !strings.Contains(got, "could not put back "+filepath.Join(dir, "compose.yaml")) {
+		t.Errorf("the failed write is not logged:\n%s", got)
+	}
+	if !strings.Contains(got, "could not start the deployment") {
+		t.Errorf("the failed start is not logged:\n%s", got)
+	}
+}
+
+// recLog keeps what is logged.
+type recLog struct{ strings.Builder }
+
+func (l *recLog) Step(f string, a ...any) { fmt.Fprintf(l, f+"\n", a...) }
+func (l *recLog) Info(f string, a ...any) { fmt.Fprintf(l, f+"\n", a...) }
+func (l *recLog) Out() io.Writer          { return io.Discard }
 
 type nopLog struct{}
 
