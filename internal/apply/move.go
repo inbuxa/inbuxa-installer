@@ -230,13 +230,17 @@ func (m *serverMove) putDeploymentBack(ctx context.Context) {
 	keep := filepath.Join(m.dir, preMoveDir)
 	for _, name := range []string{"compose.yaml", "Caddyfile"} {
 		if b, err := os.ReadFile(filepath.Join(keep, name)); err == nil {
-			os.WriteFile(filepath.Join(m.dir, name), b, 0o640)
+			if err := os.WriteFile(filepath.Join(m.dir, name), b, 0o640); err != nil {
+				m.log.Info("could not put back %s (a copy is in %s): %v", filepath.Join(m.dir, name), keep, err)
+			}
 		} else {
 			os.Remove(filepath.Join(m.dir, name))
 		}
 	}
 	if exists(filepath.Join(m.dir, "compose.yaml")) {
-		m.cmp.Run(ctx, "up", "-d", "--remove-orphans")
+		if err := m.cmp.Run(ctx, "up", "-d", "--remove-orphans"); err != nil {
+			m.log.Info("could not start the deployment in %s again: %v", m.dir, err)
+		}
 	}
 }
 
