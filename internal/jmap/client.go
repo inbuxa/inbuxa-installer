@@ -238,21 +238,3 @@ func CreatedID(s SetResult, key string) (string, error) {
 	}
 	return obj.ID, nil
 }
-
-// Live reports whether Stalwart answers its liveness probe, which it does in
-// bootstrap mode too.
-func Live(ctx context.Context, baseURL string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/healthz/live", nil)
-	if err != nil {
-		return err
-	}
-	res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
-	if err != nil {
-		return err
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return &HTTPError{Status: res.StatusCode}
-	}
-	return nil
-}

@@ -103,7 +103,7 @@ func TestHTTPProbe(t *testing.T) {
 
 func TestDoctorAndAllOK(t *testing.T) {
 	open := listenTCP(t, "")
-	checks := Doctor(nil, []Target{
+	checks := Doctor(context.Background(), []Target{
 		{Name: "PostgreSQL", Kind: TCP, Addr: open},
 		{Name: "NATS", Kind: TCP, Addr: closedAddr(t)},
 	}, wait)

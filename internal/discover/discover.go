@@ -177,20 +177,6 @@ func Run(ctx context.Context, f host.Facts, dirs ...string) Found {
 	return found
 }
 
-// Components is what a topology file would say this machine runs. Everything
-// the deployment declares counts, running or not: a stopped webmail is still
-// installed here, and a file that left it out would be asking for it to be
-// removed.
-func (f Found) Components() []string {
-	var out []string
-	for _, name := range []string{"server", "console", "webmail"} {
-		if _, ok := f.Services[name]; ok {
-			out = append(out, name)
-		}
-	}
-	return out
-}
-
 // Drift is where intent and reality disagree, in sentences fit to show
 // someone. Empty means they agree.
 func Drift(shapes map[string]string, f Found) []string {
