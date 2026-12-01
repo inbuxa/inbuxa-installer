@@ -205,26 +205,39 @@ func issueBody(findings []pins.Finding) string {
 	return b.String()
 }
 
+// maxIssuePages bounds the walk through open issues, 50 to a page, in case a
+// server ignores the page number and never sends the empty page that ends it.
+const maxIssuePages = 100
+
+// openIssueNumber is the open tracking issue, or 0. Gitea lists the newest
+// issues first, so it reads every page: once more than a page of newer issues
+// is open, the tracking issue is no longer on the first, and missing it would
+// open a duplicate every week.
 func openIssueNumber(ctx context.Context, client *http.Client, baseURL, token string) (int, error) {
-	u := fmt.Sprintf("%s/api/v1/repos/inbuxa/inbuxa-installer/issues?state=open&type=issues&limit=50",
-		strings.TrimRight(baseURL, "/"))
-	body, err := apiGet(ctx, client, u, token)
-	if err != nil {
-		return 0, err
-	}
-	var issues []struct {
-		Number int    `json:"number"`
-		Title  string `json:"title"`
-	}
-	if err := json.Unmarshal(body, &issues); err != nil {
-		return 0, fmt.Errorf("decoding issues: %w", err)
-	}
-	for _, is := range issues {
-		if is.Title == issueTitle {
-			return is.Number, nil
+	base := strings.TrimRight(baseURL, "/")
+	for page := 1; page <= maxIssuePages; page++ {
+		u := fmt.Sprintf("%s/api/v1/repos/inbuxa/inbuxa-installer/issues?state=open&type=issues&limit=50&page=%d", base, page)
+		body, err := apiGet(ctx, client, u, token)
+		if err != nil {
+			return 0, err
+		}
+		var issues []struct {
+			Number int    `json:"number"`
+			Title  string `json:"title"`
+		}
+		if err := json.Unmarshal(body, &issues); err != nil {
+			return 0, fmt.Errorf("decoding issues: %w", err)
+		}
+		if len(issues) == 0 {
+			return 0, nil
+		}
+		for _, is := range issues {
+			if is.Title == issueTitle {
+				return is.Number, nil
+			}
 		}
 	}
-	return 0, nil
+	return 0, fmt.Errorf("more than %d pages of open issues; not looking further for %q", maxIssuePages, issueTitle)
 }
 
 func apiPost(ctx context.Context, client *http.Client, u, token string, payload map[string]string) error {
