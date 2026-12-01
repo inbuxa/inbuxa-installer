@@ -188,28 +188,6 @@ func (c *Client) EnableACME(ctx context.Context, domainID, directory, contact st
 	return id, nil
 }
 
-// CertificateManagement says how the domain's certificates are managed:
-// "Automatic" with the ACME provider's id, or "Manual" with none.
-func (c *Client) CertificateManagement(ctx context.Context, domainID string) (kind, providerID string, err error) {
-	var got struct {
-		List []struct {
-			CertificateManagement struct {
-				Type           string `json:"@type"`
-				AcmeProviderID string `json:"acmeProviderId"`
-			} `json:"certificateManagement"`
-		} `json:"list"`
-	}
-	rs, err := c.Do(ctx, Call{"x:Domain/get", map[string]any{"ids": []string{domainID}, "properties": []string{"certificateManagement"}}, "0"})
-	if err != nil {
-		return "", "", err
-	}
-	if err := json.Unmarshal(rs[0].Args, &got); err != nil || len(got.List) != 1 {
-		return "", "", errors.New("x:Domain/get did not return the domain")
-	}
-	cm := got.List[0].CertificateManagement
-	return cm.Type, cm.AcmeProviderID, nil
-}
-
 // RetryCertificates starts a fresh ACME order for the domain. A failed order
 // is not retried on a restart; moving the domain to manual and straight back
 // is what starts a new one. The names the domain's certificate covers are

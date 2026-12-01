@@ -10,7 +10,6 @@ package docker
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -48,95 +47,6 @@ func Output(ctx context.Context, args ...string) (string, error) {
 		return "", fmt.Errorf("%s %s: %s", CLI, strings.Join(args, " "), msg)
 	}
 	return strings.TrimSpace(stdout.String()), nil
-}
-
-// Pull pulls one image. Quiet, because it runs before the plan is confirmed
-// and the step already says what it is fetching.
-func Pull(ctx context.Context, image string) error {
-	_, err := Output(ctx, "pull", "--quiet", image)
-	return err
-}
-
-// ImageID is the local ID of an image, which is the same for two references
-// only when they are the same image.
-func ImageID(ctx context.Context, image string) (string, error) {
-	return Output(ctx, "image", "inspect", "--format", "{{.Id}}", image)
-}
-
-// ImageEnv is the value an image's configuration gives an environment
-// variable, or "" when it sets none.
-func ImageEnv(ctx context.Context, image, name string) (string, error) {
-	out, err := Output(ctx, "image", "inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", image)
-	if err != nil {
-		return "", err
-	}
-	return envValue(out, name), nil
-}
-
-func envValue(env, name string) string {
-	for _, line := range strings.Split(env, "\n") {
-		if v, ok := strings.CutPrefix(line, name+"="); ok {
-			return v
-		}
-	}
-	return ""
-}
-
-// RepoDigest is an image's by-digest reference in one repository, e.g.
-// registry.coffeylabs.org/coffey-labs/ihasmail@sha256:..., which names exactly that image for
-// as long as the registry keeps it.
-func RepoDigest(ctx context.Context, image, repository string) (string, error) {
-	out, err := Output(ctx, "image", "inspect", "--format", "{{range .RepoDigests}}{{println .}}{{end}}", image)
-	if err != nil {
-		return "", err
-	}
-	for _, d := range strings.Fields(out) {
-		if strings.HasPrefix(d, repository+"@") {
-			return d, nil
-		}
-	}
-	return "", fmt.Errorf("%s has no digest from %s", image, repository)
-}
-
-// Versions returns the engine and compose versions, which is also the check
-// that both are installed and this user may use them.
-func Versions(ctx context.Context) (engine, compose string, err error) {
-	if _, err := exec.LookPath("docker"); err != nil {
-		return "", "", errors.New("docker is not installed, or not on PATH")
-	}
-	if engine, err = Output(ctx, "version", "--format", "{{.Server.Version}}"); err != nil {
-		return "", "", fmt.Errorf("cannot talk to the Docker daemon -- is it running, and may this user use it? (%w)", err)
-	}
-	if compose, err = Output(ctx, "compose", "version", "--short"); err != nil {
-		return engine, "", fmt.Errorf("the docker compose plugin is not installed (%w)", err)
-	}
-	return engine, compose, nil
-}
-
-// ProjectLeftovers lists containers, volumes and networks already labeled
-// with a compose project name. Any at all means an earlier run of the same
-// project, and its volumes would hand a "fresh" deployment an old server.
-func ProjectLeftovers(ctx context.Context, project string) ([]string, error) {
-	filter := "label=com.docker.compose.project=" + project
-	var found []string
-	for _, kind := range []struct{ name, format string }{
-		{"container", "{{.Names}}"},
-		{"volume", "{{.Name}}"},
-		{"network", "{{.Name}}"},
-	} {
-		args := []string{kind.name, "ls", "--filter", filter, "--format", kind.format}
-		if kind.name == "container" {
-			args = []string{"ps", "-a", "--filter", filter, "--format", kind.format}
-		}
-		out, err := Output(ctx, args...)
-		if err != nil {
-			return nil, err
-		}
-		for _, line := range strings.Fields(out) {
-			found = append(found, kind.name+" "+line)
-		}
-	}
-	return found, nil
 }
 
 // Compose runs docker compose against one deployment directory.
