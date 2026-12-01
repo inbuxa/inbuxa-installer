@@ -171,3 +171,47 @@ func TestCheckCaddy(t *testing.T) {
 		})
 	}
 }
+
+// issuesServer lists open issues newest first, 50 to a page as Gitea does,
+// with the tracking issue (when there is one) the oldest.
+func issuesServer(t *testing.T, open int, tracking bool) *httptest.Server {
+	type issue struct {
+		Number int    `json:"number"`
+		Title  string `json:"title"`
+	}
+	var all []issue
+	for n := open; n >= 1; n-- {
+		all = append(all, issue{n, fmt.Sprintf("issue %d", n)})
+	}
+	if tracking {
+		all[len(all)-1].Title = issueTitle
+	}
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/repos/inbuxa/inbuxa-installer/issues" || r.URL.Query().Get("state") != "open" {
+			http.NotFound(w, r)
+			return
+		}
+		page := 1
+		fmt.Sscan(r.URL.Query().Get("page"), &page)
+		start, end := min((page-1)*50, len(all)), min(page*50, len(all))
+		json.NewEncoder(w).Encode(all[start:end])
+	}))
+}
+
+func TestTheTrackingIssueIsFoundPastTheFirstPage(t *testing.T) {
+	srv := issuesServer(t, 120, true)
+	defer srv.Close()
+	got, err := openIssueNumber(context.Background(), srv.Client(), srv.URL, "")
+	if err != nil || got != 1 {
+		t.Errorf("openIssueNumber = %d, %v; want 1 (the oldest of 120 open issues)", got, err)
+	}
+}
+
+func TestNoTrackingIssueIsZeroAfterTheLastPage(t *testing.T) {
+	srv := issuesServer(t, 120, false)
+	defer srv.Close()
+	got, err := openIssueNumber(context.Background(), srv.Client(), srv.URL, "")
+	if err != nil || got != 0 {
+		t.Errorf("openIssueNumber = %d, %v; want 0", got, err)
+	}
+}
