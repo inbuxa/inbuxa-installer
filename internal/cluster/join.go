@@ -466,9 +466,5 @@ func roleOrEverything(role string) string {
 }
 
 func indent(s string) []string {
-	var out []string
-	for _, line := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
-		out = append(out, line)
-	}
-	return out
+	return strings.Split(strings.TrimRight(s, "\n"), "\n")
 }
