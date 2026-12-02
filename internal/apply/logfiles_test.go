@@ -4,6 +4,8 @@
 package apply
 
 import (
+	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,6 +57,62 @@ func TestLogFilesDue(t *testing.T) {
 	} {
 		if got := LogFilesDue(&c.st); got != c.due {
 			t.Errorf("%+v: due = %v", c.st, got)
+		}
+	}
+}
+
+// Whoever can write /var/log could put a symbolic link where the log
+// directory goes. The installer runs as root and must not then give the
+// link's target to the server's user, nor change its mode.
+func TestHostLogDirRefusesALink(t *testing.T) {
+	victim := t.TempDir()
+	if err := os.Chmod(victim, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "inbuxa")
+	if err := os.Symlink(victim, dir); err != nil {
+		t.Fatal(err)
+	}
+	var chowned []string
+	defer func(f func(context.Context, ...string) error) { chownServer = f }(chownServer)
+	chownServer = func(_ context.Context, args ...string) error {
+		chowned = append(chowned, strings.Join(args, " "))
+		return nil
+	}
+
+	if err := hostLogDirFor(context.Background(), dir); err == nil || !strings.Contains(err.Error(), "symbolic link") {
+		t.Errorf("a log directory that is a symbolic link should be refused, got %v", err)
+	}
+	for _, c := range chowned {
+		if !strings.HasPrefix(c, "-h ") {
+			t.Errorf("chown %s: would reach the link's target", c)
+		}
+	}
+	if fi, err := os.Stat(victim); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("the link's target was changed: %v %v", fi.Mode(), err)
+	}
+}
+
+// A first install, and a run over a directory already there, make it and
+// give it to the server's user, 0750.
+func TestHostLogDirMakesIt(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "inbuxa")
+	var chowned []string
+	defer func(f func(context.Context, ...string) error) { chownServer = f }(chownServer)
+	chownServer = func(_ context.Context, args ...string) error {
+		chowned = append(chowned, strings.Join(args, " "))
+		return nil
+	}
+	for range 2 {
+		chowned = nil
+		if err := hostLogDirFor(context.Background(), dir); err != nil {
+			t.Fatal(err)
+		}
+		if want := "-h inbuxa:inbuxa " + dir; strings.Join(chowned, "|") != want {
+			t.Errorf("chown %v, want %s", chowned, want)
+		}
+		if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o750 {
+			t.Errorf("not a 0750 directory: %v %v", fi, err)
 		}
 	}
 }
