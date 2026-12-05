@@ -26,6 +26,13 @@ services:
     image: {{.ServerImage}}
     hostname: {{.MailHost}}
     restart: unless-stopped
+    # The store keeps its files open and every client connection takes one
+    # too; the default of 1024 runs out on a busy or long-running server.
+    # The same limit as inbuxa-server.service.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     ports:
       - "{{.ServerBind}}:8080"
 {{- range .MailPorts}}
