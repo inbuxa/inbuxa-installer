@@ -775,7 +775,24 @@ func upgradeCmd(args []string) int {
 		}
 		fmt.Printf("  %-8s %-10s %s\n", s.Component, s.Shape, mark)
 	}
-	if due == 0 {
+	// A server container from before #122 has the runtime's default
+	// open-file limit, and only this brings it the one the installer writes
+	// today: an upgrade otherwise moves image tags and nothing else.
+	limit := (len(want) == 0 || want[string(plan.Server)]) && apply.ServerLimitDue(st)
+	serverDue := false
+	for _, s := range steps {
+		if s.Component == plan.Server && s.Due() {
+			serverDue = true
+		}
+	}
+	if limit {
+		if serverDue {
+			fmt.Println("\nWith its new release, " + apply.ServerLimitNote + ".")
+		} else {
+			fmt.Println("\nThe server is restarted once: " + apply.ServerLimitNote + ".")
+		}
+	}
+	if due == 0 && !limit {
 		fmt.Println("\nNothing to do: this is what this installer installs. A newer installer brings newer releases.")
 		return 0
 	}
@@ -802,9 +819,25 @@ func upgradeCmd(args []string) int {
 		return 1
 	}
 	fmt.Println("\nUpgrading:")
-	if err := apply.RunUpgrade(context.Background(), st, steps, backup, f, &printer{}); err != nil {
-		fmt.Fprintln(os.Stderr, "\nstopped: "+err.Error())
-		return 1
+	// With a new server release due, the limit goes into the compose file
+	// first and the release's own restart brings it in.
+	if limit && serverDue {
+		if err := apply.AddServerLimit(st.Dir); err != nil {
+			fmt.Fprintln(os.Stderr, "\nstopped: "+err.Error())
+			return 1
+		}
+	}
+	if due > 0 {
+		if err := apply.RunUpgrade(context.Background(), st, steps, backup, f, &printer{}); err != nil {
+			fmt.Fprintln(os.Stderr, "\nstopped: "+err.Error())
+			return 1
+		}
+	}
+	if limit && !serverDue {
+		if err := apply.ServerLimit(context.Background(), st, f, &printer{}); err != nil {
+			fmt.Fprintln(os.Stderr, "\nthe open-file limit was not raised: "+err.Error())
+			return 1
+		}
 	}
 	fmt.Println("\nDone.")
 	return 0
