@@ -16,6 +16,12 @@ bad()  { echo "  FAIL $*"; fail=$((fail+1)); }
 DIR=/var/lib/inbuxa
 rt() { command -v docker >/dev/null 2>&1 && echo docker || echo podman; }
 img() { grep -o "inbuxa-$1:[^ ]*" $DIR/compose.yaml; }
+# The server container's open-file limit, soft and hard.
+nofile() {
+  local pid
+  pid=$($(rt) inspect -f '{{.State.Pid}}' "$($(rt) compose -f $DIR/compose.yaml ps -q server)") || return 1
+  awk '/^Max open files/ {print $4, $5}' /proc/$pid/limits
+}
 signs_in() {
   local user pass
   user=$(awk '/^first mailbox/ {print $3}' "$DIR/credentials.txt")
@@ -56,6 +62,8 @@ AFTER="$(img server) $(img admin) $(img webmail)"
 STATE="$($(rt) compose -f $DIR/compose.yaml ps --format '{{.Service}} {{.State}}')"
 for s in server console webmail; do grep -q "^$s running" <<<"$STATE" && ok "$s is running" || bad "$s is not running"; done
 signs_in && ok "the same mailbox still signs in" || bad "the first mailbox no longer signs in"
+# An install from before #122 is given the limit with its new release.
+[ "$(nofile)" = "65536 65536" ] && ok "the server has 65536 open files" || bad "the server's open-file limit is $(nofile)"
 curl -fsS http://127.0.0.1:8080/api/health | grep -q '"ok":true' && ok "the webmail is healthy" || bad "the webmail is not healthy"
 
 echo
