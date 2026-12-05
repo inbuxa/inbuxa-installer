@@ -953,7 +953,24 @@ func upgradeCmd(args []string) int {
 	// A server installed before #70 writes no log files, and is given them
 	// here when there is an API key to do it with.
 	logFiles := apply.LogFilesDue(st)
-	if due == 0 && (*check || !logFiles || *key == "") {
+	// A server container from before #122 has the runtime's default
+	// open-file limit, and only this brings it the one the installer writes
+	// today: an upgrade otherwise moves image tags and nothing else.
+	limit := (len(want) == 0 || want[string(plan.Server)]) && apply.ServerLimitDue(st)
+	serverDue := false
+	for _, s := range steps {
+		if s.Component == plan.Server && s.Due() {
+			serverDue = true
+		}
+	}
+	if limit {
+		if serverDue {
+			fmt.Println("\nWith its new release, " + apply.ServerLimitNote + ".")
+		} else {
+			fmt.Println("\nThe server is restarted once: " + apply.ServerLimitNote + ".")
+		}
+	}
+	if due == 0 && !limit && (*check || !logFiles || *key == "") {
 		fmt.Println("\nNothing to do: this is what this installer installs. A newer installer brings newer releases.")
 		if logFiles {
 			fmt.Println("\nBut " + apply.LogFilesHint + ".")
@@ -964,7 +981,11 @@ func upgradeCmd(args []string) int {
 	// act on: 10 when something can be upgraded, 0 when nothing can. It never
 	// changes anything, so it needs neither --yes nor root.
 	if *check {
-		fmt.Printf("\n%d component(s) can be upgraded. Run `inbuxa upgrade` to apply.\n", due)
+		if due > 0 {
+			fmt.Printf("\n%d component(s) can be upgraded. Run `inbuxa upgrade` to apply.\n", due)
+		} else {
+			fmt.Println("\nThe server's open-file limit can be raised. Run `inbuxa upgrade` to apply.")
+		}
 		return 10
 	}
 	switch {
@@ -1004,9 +1025,23 @@ func upgradeCmd(args []string) int {
 		}
 	}
 	fmt.Println("\nUpgrading:")
+	// With a new server release due, the limit goes into the compose file
+	// first and the release's own restart brings it in.
+	if limit && serverDue {
+		if err := apply.AddServerLimit(st.Dir); err != nil {
+			fmt.Fprintln(os.Stderr, "\nstopped: "+err.Error())
+			return 1
+		}
+	}
 	if due > 0 {
 		if err := apply.RunUpgrade(context.Background(), st, steps, backup, f, &printer{}); err != nil {
 			fmt.Fprintln(os.Stderr, "\nstopped: "+err.Error())
+			return 1
+		}
+	}
+	if limit && !serverDue {
+		if err := apply.ServerLimit(context.Background(), st, f, &printer{}); err != nil {
+			fmt.Fprintln(os.Stderr, "\nthe open-file limit was not raised: "+err.Error())
 			return 1
 		}
 	}
