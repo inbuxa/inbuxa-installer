@@ -4,6 +4,7 @@
 package deps
 
 import (
+	"strings"
 	"testing"
 
 	"git.coffeylabs.org/inbuxa/inbuxa-installer/internal/host"
@@ -51,5 +52,19 @@ func TestDockerIPv6Offered(t *testing.T) {
 	}
 	if needs[len(needs)-1].Name != want {
 		t.Error("IPv6 forwarding is not offered after Docker itself")
+	}
+}
+
+// Debian 13's docker.io only recommends docker-cli, which has the docker
+// command; the plan says it will install it too, and only on Debian.
+func TestDockerCLIOfferedOnDebian(t *testing.T) {
+	debian := host.Facts{OS: host.OSInfo{ID: "debian", Family: "debian"}}
+	n := dockerNeed(debian)
+	if !n.Fixable || len(n.Actions) == 0 || !strings.Contains(n.Actions[0], "docker-cli") {
+		t.Errorf("Debian: the plan does not mention docker-cli: %v", n.Actions)
+	}
+	arch := host.Facts{OS: host.OSInfo{ID: "arch", Family: "arch"}}
+	if a := dockerNeed(arch).Actions; len(a) == 0 || strings.Contains(a[0], "docker-cli") {
+		t.Errorf("Arch: docker-cli offered where the docker package has the command: %v", a)
 	}
 }
