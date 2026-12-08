@@ -179,23 +179,47 @@ func podmanSocketNeed() Need {
 
 func dockerNeed(f host.Facts) Need {
 	n := Need{Name: "docker", Because: "a container install"}
-	pkg, install := packageInstall(f.OS.Family, dockerPackage(f.OS.Family))
+	cli := dockerCLIPackage(f.OS.Family)
+	pkg, install := packageInstall(f.OS.Family, dockerPackage(f.OS.Family), cli...)
 	if install == nil {
 		n.Why = "this installer does not know how to install a container runtime on " + describeOS(f.OS)
 		return n
 	}
 	n.Fixable = true
+	what := fmt.Sprintf("install %s from the distribution's own archive", pkg)
+	if len(cli) > 0 {
+		what += fmt.Sprintf(", and %s with it where the docker command is packaged on its own (Debian 13)", strings.Join(cli, ", "))
+	}
 	n.Actions = []string{
-		fmt.Sprintf("install %s from the distribution's own archive", pkg),
+		what,
 		"enable and start the docker service",
 	}
 	n.steps = []step{
 		{"installing " + pkg, install},
 		{"starting docker", func(ctx context.Context, log io.Writer) error {
+			// Said here rather than three steps on, where the first thing
+			// to call docker would fail with "executable file not found".
+			if _, err := exec.LookPath("docker"); err != nil {
+				return fmt.Errorf("%s is installed but there is no docker command; install the package that has /usr/bin/docker and run this again", pkg)
+			}
 			return run(ctx, log, "systemctl", "enable", "--now", "docker")
 		}},
 	}
 	return n
+}
+
+// dockerCLIPackage is what holds the docker command, where that is not the
+// daemon's own package. Debian 13 moved it out of docker.io into docker-cli,
+// which docker.io only recommends: a machine that does not install
+// recommended packages (minimal, cloud and container images often do not)
+// gets the daemon and nothing to talk to it with. Installed only when the
+// archive has it, so Debian 12 and Ubuntu, whose docker.io still carries the
+// command, are untouched.
+func dockerCLIPackage(family string) []string {
+	if family == "debian" {
+		return []string{"docker-cli"}
+	}
+	return nil
 }
 
 // dockerIPv6Need turns on Docker's own IPv6 forwarding where it is off, so
@@ -385,8 +409,10 @@ func dockerPackage(family string) string {
 
 // packageInstall returns the package name and the command that installs it,
 // or nil when this installer has nothing to say about the machine's
-// packaging.
-func packageInstall(family, pkg string) (string, func(context.Context, io.Writer) error) {
+// packaging. alsoIfThere are installed with it when the archive has them,
+// and skipped when it does not (Debian's apt only: the other families have
+// no use for it yet).
+func packageInstall(family, pkg string, alsoIfThere ...string) (string, func(context.Context, io.Writer) error) {
 	if pkg == "" {
 		return "", nil
 	}
@@ -396,7 +422,13 @@ func packageInstall(family, pkg string) (string, func(context.Context, io.Writer
 			if err := run(ctx, log, "apt-get", "update", "-qq"); err != nil {
 				return err
 			}
-			cmd := exec.CommandContext(ctx, "apt-get", "install", "-y", "-qq", pkg)
+			args := []string{"install", "-y", "-qq", pkg}
+			for _, p := range alsoIfThere {
+				if exec.CommandContext(ctx, "apt-cache", "show", p).Run() == nil {
+					args = append(args, p)
+				}
+			}
+			cmd := exec.CommandContext(ctx, "apt-get", args...)
 			cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 			return pipe(cmd, log)
 		}
