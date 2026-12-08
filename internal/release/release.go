@@ -25,7 +25,7 @@ import (
 )
 
 // ServerVersion is the inbuxa-server release this installer installs.
-const ServerVersion = "27.1-rc.57"
+const ServerVersion = "27.1-rc.59"
 
 // ServerImage is that release as a container image.
 const ServerImage = "registry.coffeylabs.org/inbuxa/inbuxa-server:" + ServerVersion
@@ -52,8 +52,8 @@ const CaddyImage = "docker.io/library/caddy@" + CaddyDigest
 // rather than fetched beside the download: a checksum that arrives with the
 // file only proves the file arrived.
 var ServerSHA256 = map[string]string{
-	"amd64": "60d2e2d737c939a4040663da1066d0bfdd0418d7f7cec365d3fc6ab73aa26325",
-	"arm64": "37b265188762d9caa3db7ac19b15faac904b0518cb00b8f31f6198bb958f0db5",
+	"amd64": "2c405af2aa21fe02f4518388f92334394e8603aae6199a0ad020b60ae7e0807b",
+	"arm64": "e12be44b5cd11d8938f7b8ef9d95faca8a6f61c67e5e8696596ebf39fd1dd443",
 }
 
 // ServerTarball is where the release's tarball for an architecture is.
@@ -101,8 +101,8 @@ func WebmailTarball(arch string) string {
 //
 // RelaySHA256 is the SHA-256 of each architecture's relay binary.
 var RelaySHA256 = map[string]string{
-	"amd64": "55cee5f748755907cd98c851e1b28ef95784e35d9d32cdf79e213f64aa06cd44",
-	"arm64": "7cc6276be36b63a8af58ec60e8dd8fc158021a6676a10cdcfbd0e5004967e272",
+	"amd64": "fbc43d621a6df9576bc953d7f39a5c3fe5b569398e70e379c15733c7eff79490",
+	"arm64": "3e5c5e716ed4ad3a2828231019ff60f0f7533216625b8f26cc9212ce88c93443",
 }
 
 // RelayKeys are the inbuxa release keys that sign a relay binary, as
