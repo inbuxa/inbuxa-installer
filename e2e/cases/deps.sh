@@ -18,6 +18,13 @@ ok()   { echo "  ok   $*"; pass=$((pass+1)); }
 bad()  { echo "  FAIL $*"; fail=$((fail+1)); }
 has()  { grep -q -- "$2" <<<"$1" && ok "$3" || { bad "$3"; echo "$1" | sed 's/^/    /'; }; }
 
+# Without recommended packages, as minimal and cloud images often are: on
+# Debian 13 docker.io only recommends docker-cli, which has the docker
+# command, and an install that leaned on recommends left none (t/471).
+if command -v apt-get >/dev/null; then
+  echo 'APT::Install-Recommends "false";' > /etc/apt/apt.conf.d/99-no-recommends
+fi
+
 echo "==> a machine with nothing on it is told what is missing"
 OUT="$(/tmp/inbuxa deps --console skip --webmail skip 2>&1)"; rc=$?
 echo "$OUT" | sed 's/^/    /'
@@ -50,7 +57,7 @@ OUT="$(/tmp/inbuxa deps --console skip --webmail skip --install 2>&1)"; rc=$?
 echo "$OUT" | tail -20 | sed 's/^/    /'
 [ $rc -eq 0 ] && ok "installed (exit 0)" || bad "exit $rc"
 has "$OUT" "checksum ok" "checked what it downloaded"
-has "$OUT" "docker                 usable" "and says the machine can do containers now"
+has "$OUT" "container runtime  *docker .*compose v2" "and says the machine can do containers now"
 
 docker version >/dev/null 2>&1 && ok "docker answers" || bad "docker does not answer"
 docker compose version >/dev/null 2>&1 && ok "compose v2 answers" || bad "compose does not answer"
@@ -63,7 +70,8 @@ echo "$OUT" | head -12 | sed 's/^/    /'
 [ $rc -eq 0 ] && ok "installed (exit 0)" || bad "exit $rc"
 has "$OUT" "checksum ok" "checked the tarball"
 V="$(/opt/inbuxa/node/bin/node --version 2>/dev/null)"
-[[ "$V" == v22.* ]] && ok "node $V is in /opt/inbuxa/node" || bad "no usable node in /opt/inbuxa/node (got '$V')"
+WANT="$(grep -o 'fetching node v[0-9]*' <<<"$OUT" | head -1 | grep -o 'v[0-9]*$')"
+[[ -n "$WANT" && "$V" == "$WANT".* ]] && ok "node $V is in /opt/inbuxa/node" || bad "no usable node in /opt/inbuxa/node (got '$V')"
 command -v node >/dev/null && bad "it put node on PATH; it should stay out of the way" || ok "it stayed out of PATH"
 
 echo
