@@ -70,13 +70,13 @@ func ServerTarball(arch string) string {
 const (
 	ConsoleVersion = "27.1-rc.27"
 	ConsoleSHA256  = "15330c667c8fee0dcbd4914d23328c82313907ff85567854fd871b51fcdc490b"
-	WebmailVersion = "27.1-rc.18" // its tag is inbuxa-v<this>
+	WebmailVersion = "27.1-rc.19" // its tag is inbuxa-v<this>
 )
 
 // WebmailSHA256 is the SHA-256 of each architecture's webmail tarball.
 var WebmailSHA256 = map[string]string{
-	"amd64": "47fcf2a7f39923335966f465b3c996386f069d722a0a5aa9cb69d9babd38eb58",
-	"arm64": "518b2f24c9099fdf6eac8f17e877f1b413b8f830238f903a25b228f236457d7c",
+	"amd64": "adb313d2348f6bfe44c9290634ccf82f332ab0351b4d902cbb82f06c380fc742",
+	"arm64": "27223901fa07ab4e48f9150b580dbe5df4c9aa83bd2f34fce3c317a43ac03ebe",
 }
 
 // ConsoleTarball is where the console's release tarball is.
