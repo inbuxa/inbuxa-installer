@@ -27,3 +27,19 @@ func TestNodeDueOnlyForAHostWebmailOnAnOlderOwnNode(t *testing.T) {
 		t.Error("a webmail in a container is due: its image brings its own Node")
 	}
 }
+
+func TestNodeDueForAnUntrustedOwnNode(t *testing.T) {
+	n := host.Node{Present: true, Path: host.OwnPath, Untrusted: host.OwnPath + " belongs to user ID 1001, not root"}
+	if !NodeDue(&state.State{Shapes: map[string]string{"webmail": "host"}}, n) {
+		t.Error("a host webmail on a Node that isn't root's isn't due")
+	}
+	if NodeDue(&state.State{Shapes: map[string]string{"webmail": "container"}}, n) {
+		t.Error("a webmail in a container is due")
+	}
+	if got := NodeFrom(n); got != "not run ("+n.Untrusted+")" {
+		t.Errorf("NodeFrom = %q", got)
+	}
+	if got := NodeFrom(host.Node{Version: "26.11.1"}); got != "26.11.1" {
+		t.Errorf("NodeFrom = %q", got)
+	}
+}
