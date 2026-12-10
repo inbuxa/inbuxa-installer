@@ -961,7 +961,7 @@ func upgradeCmd(args []string) int {
 		}
 	}
 	if nodeDue {
-		fmt.Printf("  %-8s %-10s %s\n", "node", plan.Host, node.Version+" -> "+deps.NodePinned())
+		fmt.Printf("  %-8s %-10s %s\n", "node", plan.Host, apply.NodeFrom(node)+" -> "+deps.NodePinned())
 	}
 	// A server installed before #70 writes no log files, and is given them
 	// here when there is an API key to do it with.

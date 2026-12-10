@@ -140,3 +140,23 @@ func TestSwapInNodeKeepsTheOldOneWhenTheNewOneIsBad(t *testing.T) {
 		t.Error("the failed unpack was left behind")
 	}
 }
+
+// An own Node that isn't root's alone was not run, so its release is not
+// known; it is replaced whatever it is, and the offer says why.
+func TestAnUntrustedOwnNodeIsReplaced(t *testing.T) {
+	why := host.OwnPath + " belongs to user ID 1001, not root"
+	f := host.Facts{Node: host.Node{Present: true, Path: host.OwnPath, Untrusted: why}}
+	needs := For(f, false, true)
+	if len(needs) != 1 || needs[0].Name != "node" || needs[0].Replace != why || needs[0].Have != "" {
+		t.Fatalf("needs = %+v, want node to replace", needs)
+	}
+	if !strings.Contains(needs[0].Actions[len(needs[0].Actions)-1], "which it never runs") {
+		t.Errorf("actions = %q", needs[0].Actions)
+	}
+	if d := Describe(needs); !strings.Contains(d, "node in /opt/inbuxa/node was not run, because "+why) {
+		t.Errorf("Describe says:\n%s", d)
+	}
+	if needs := For(f, false, false); len(needs) != 0 {
+		t.Errorf("offered without a host webmail: %+v", needs)
+	}
+}

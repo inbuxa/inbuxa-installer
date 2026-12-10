@@ -72,6 +72,7 @@ type Need struct {
 	Fixable bool     // the installer can do this here
 	Why     string   // when it cannot, the reason
 	Have    string   // when it is here but too old, the version that is
+	Replace string   // when it is here but can't be trusted, why not
 	Actions []string // what it would do, in the words the plan shows
 	steps   []step   // what it would actually run
 }
@@ -96,7 +97,8 @@ func For(f host.Facts, wantContainers, wantHostWebmail bool) []Need {
 	// released against, and nothing the system's package manager can move.
 	// An older release of it is replaced too: Node's point releases are
 	// often security releases, and the webmail faces the network.
-	if wantHostWebmail && (f.Node.Path != host.OwnPath || f.Node.Major != NodeMajor || NodeBehind(f.Node)) {
+	// So is one that isn't root's alone, which the survey would not run.
+	if wantHostWebmail && (f.Node.Path != host.OwnPath || f.Node.Major != NodeMajor || NodeBehind(f.Node) || f.Node.Untrusted != "") {
 		needs = append(needs, nodeNeed(f))
 	}
 	var out []Need
@@ -397,6 +399,7 @@ func nodeNeed(f host.Facts) Need {
 	if NodeBehind(f.Node) {
 		n.Have = f.Node.Version
 	}
+	n.Replace = f.Node.Untrusted
 	arch := goarch()
 	sum, ok := nodeSHA[arch]
 	if !ok {
@@ -411,6 +414,9 @@ func nodeNeed(f host.Facts) Need {
 	}
 	if n.Have != "" {
 		n.Actions[1] = "unpack it beside /opt/inbuxa/node, then swap it in for Node " + n.Have
+	}
+	if n.Replace != "" {
+		n.Actions[1] = "unpack it beside /opt/inbuxa/node, then swap it in for the one there, which it never runs"
 	}
 	n.steps = []step{
 		{"fetching node " + nodeVersion, func(ctx context.Context, log io.Writer) error {
@@ -441,6 +447,11 @@ func swapInNode(ctx context.Context, log io.Writer, tarball, dir string) error {
 		}
 	}
 	if err := os.MkdirAll(next, 0o755); err != nil {
+		return err
+	}
+	// Whatever the umask: the survey runs only a Node that is root's alone.
+	if err := os.Chmod(next, 0o755); err != nil {
+		os.RemoveAll(next)
 		return err
 	}
 	if err := run(ctx, log, "tar", "-xJf", tarball, "-C", next, "--strip-components=1", "--no-same-owner"); err != nil {
@@ -545,7 +556,12 @@ func Resolve(ctx context.Context, log io.Writer, needs []Need) error {
 func Describe(needs []Need) string {
 	var b strings.Builder
 	for _, n := range needs {
-		if n.Fixable && n.Have != "" {
+		if n.Fixable && n.Replace != "" {
+			fmt.Fprintf(&b, "  %s in /opt/inbuxa/node was not run, because %s, for %s. The installer can:\n", n.Name, n.Replace, n.Because)
+			for _, a := range n.Actions {
+				fmt.Fprintf(&b, "      %s\n", a)
+			}
+		} else if n.Fixable && n.Have != "" {
 			fmt.Fprintf(&b, "  %s %s is older than this installer's, for %s. The installer can:\n", n.Name, n.Have, n.Because)
 			for _, a := range n.Actions {
 				fmt.Fprintf(&b, "      %s\n", a)

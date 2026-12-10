@@ -233,6 +233,9 @@ func Available(f host.Facts, c Component, s Shape) Availability {
 			}
 			// Its own Node, which the installer fetches (deps): missing is an
 			// offer, not a refusal.
+			if f.Node.Untrusted != "" {
+				return Availability{Why: "the webmail runs on the installer's own Node, which was not run: " + f.Node.Untrusted}
+			}
 			if f.Node.Path != host.OwnPath || f.Node.Major != deps.NodeMajor {
 				return Availability{Why: fmt.Sprintf("the webmail runs on the installer's own Node %d, in %s, which isn't there yet", deps.NodeMajor, filepath.Dir(filepath.Dir(host.OwnPath)))}
 			}

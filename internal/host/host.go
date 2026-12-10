@@ -112,6 +112,10 @@ type Node struct {
 	Major   int
 	Path    string // where it is; OwnPath when the installer put it there
 	Why     string
+	// Untrusted is set when the installer's own Node, or a directory above
+	// it, is not root's alone: what isn't. It was not run to read its
+	// version, and the installer replaces it rather than trusting it.
+	Untrusted string
 }
 
 // OwnPath is where the installer puts a Node of its own, deliberately outside
@@ -429,6 +433,12 @@ func surveyNode(ctx context.Context) Node {
 			n.Why = "node is not installed"
 			return n
 		}
+	} else if why := rootsAlone(bin, 0); why != "" {
+		// Reading its version means running it, and the installer runs as
+		// root: a Node someone else can replace is never run here.
+		n.Present, n.Path, n.Untrusted = true, bin, why
+		n.Why = "not run: " + why
+		return n
 	}
 	n.Present = true
 	n.Path = bin
@@ -447,6 +457,53 @@ func surveyNode(ctx context.Context) Node {
 	n.Version = strings.TrimPrefix(strings.TrimSpace(string(out)), "v")
 	n.Major, _ = strconv.Atoi(m[1])
 	return n
+}
+
+// rootsAlone says what, if anything, lets someone other than root (or
+// owner, for tests) change path: path, or a directory above it, that belongs
+// to another user or can be written to by others. That is checked along
+// path as given and along the real path its links lead to, so a link root
+// keeps, as /opt is on some systems, is fine. Group write is allowed for
+// group root, which a root umask of 002 gives. A directory others can write
+// to is allowed only with the sticky bit, as /tmp has: others can add to it,
+// but not move or replace what is already there. Empty means only root can
+// change it.
+func rootsAlone(path string, owner uint32) string {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err.Error()
+	}
+	for _, p := range []string{path, real} {
+		if why := ownersAlone(p, owner); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+func ownersAlone(path string, owner uint32) string {
+	for p := path; ; p = filepath.Dir(p) {
+		fi, err := os.Lstat(p)
+		if err != nil {
+			return err.Error()
+		}
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		perm := fi.Mode().Perm()
+		switch {
+		case !ok:
+			return "the owner of " + p + " could not be read"
+		case st.Uid != 0 && st.Uid != owner:
+			return fmt.Sprintf("%s belongs to user ID %d, not root", p, st.Uid)
+		case fi.Mode()&os.ModeSymlink != 0:
+			// A link's own mode means nothing; its owner and its directory
+			// are what can change it.
+		case (perm&0o002 != 0 || perm&0o020 != 0 && st.Gid != 0) && !(fi.IsDir() && fi.Mode()&os.ModeSticky != 0):
+			return p + " can be written to by users other than its owner"
+		}
+		if up := filepath.Dir(p); up == p {
+			return ""
+		}
+	}
 }
 
 // surveyPort reports whether a port is free, and who has it when it is not.

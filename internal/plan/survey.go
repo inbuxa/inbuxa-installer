@@ -56,6 +56,8 @@ func SurveyText(f host.Facts) string {
 	// and calling it too old read as a refusal two lines above the offer.
 	node := fmt.Sprintf("not installed (a host webmail runs on inbuxa's own Node %d; --install-deps adds it)", deps.NodeMajor)
 	switch {
+	case f.Node.Untrusted != "":
+		node = fmt.Sprintf("inbuxa's own at %s, not run: %s (--install-deps replaces it)", f.Node.Path, f.Node.Untrusted)
 	case f.Node.Present && f.Node.Path == host.OwnPath && f.Node.Major == deps.NodeMajor:
 		node = "inbuxa's own Node " + f.Node.Version + " at " + f.Node.Path
 	case f.Node.Present && f.Node.Path == host.OwnPath:

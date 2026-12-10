@@ -108,3 +108,16 @@ func TestTheDomainComesFromTheServerAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestTheSurveySaysWhenItWouldNotRunTheInstallersNode(t *testing.T) {
+	f := machine()
+	why := host.OwnPath + " belongs to user ID 1001, not root"
+	f.Node = host.Node{Present: true, Path: host.OwnPath, Untrusted: why}
+	text := SurveyText(f)
+	if !strings.Contains(text, "inbuxa's own at "+host.OwnPath+", not run: "+why+" (--install-deps replaces it)") {
+		t.Errorf("the node line:\n%s", text)
+	}
+	if !strings.Contains(text, "host (with --install-deps: the webmail runs on the installer's own Node, which was not run: "+why) {
+		t.Errorf("the webmail's host shape:\n%s", text)
+	}
+}
