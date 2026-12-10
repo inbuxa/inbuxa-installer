@@ -15,7 +15,7 @@ func machine() host.Facts {
 		Root: true, Systemd: true,
 		Runtime: host.Runtime{Kind: "docker", Present: true, Usable: true, Compose: "v2"},
 		Glibc:   host.Glibc{Version: "2.41", Major: 2, Minor: 41},
-		Node:    host.Node{Present: true, Path: host.OwnPath, Version: "26.11.1", Major: 26},
+		Node:    host.Node{Present: true, Path: host.OwnPath, Version: "26.15.0", Major: 26},
 	}
 }
 

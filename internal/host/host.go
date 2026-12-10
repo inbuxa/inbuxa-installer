@@ -412,6 +412,10 @@ func surveyGlibc(ctx context.Context) Glibc {
 
 var nodeVersion = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)`)
 
+// SurveyNode is the Node part of Survey alone, for a command that needs
+// nothing else about the machine.
+func SurveyNode(ctx context.Context) Node { return surveyNode(ctx) }
+
 func surveyNode(ctx context.Context) Node {
 	var n Node
 	// The installer's own Node first: it is deliberately not on PATH, so

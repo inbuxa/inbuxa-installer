@@ -39,6 +39,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,7 +50,7 @@ import (
 // commit: the pair is the point.
 const (
 	composeVersion = "v5.5.1"
-	nodeVersion    = "v26.11.1" // the webmail's image runs Node 26
+	nodeVersion    = "v26.15.0" // the webmail's image runs Node 26
 	NodeMajor      = 26
 )
 
@@ -59,8 +60,8 @@ var composeSHA = map[string]string{
 }
 
 var nodeSHA = map[string]string{
-	"amd64": "3883bfc73f9a680ca4eab04b196068aaaab1373ffa77d8fc1a4408222495b651",
-	"arm64": "0945e2cde6aa0f54d980f03874dfe5cf3a549ce714c7fb9019e591ce0accf282",
+	"amd64": "8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6",
+	"arm64": "9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af",
 }
 
 // Need is one missing thing, and what the installer would do about it.
@@ -69,6 +70,7 @@ type Need struct {
 	Because string   // the shape that wants it
 	Fixable bool     // the installer can do this here
 	Why     string   // when it cannot, the reason
+	Have    string   // when it is here but too old, the version that is
 	Actions []string // what it would do, in the words the plan shows
 	steps   []step   // what it would actually run
 }
@@ -91,7 +93,9 @@ func For(f host.Facts, wantContainers, wantHostWebmail bool) []Need {
 	// The webmail on the host runs on the installer's own Node, in
 	// /opt/inbuxa/node, whatever else the machine has: the version it was
 	// released against, and nothing the system's package manager can move.
-	if wantHostWebmail && (f.Node.Path != host.OwnPath || f.Node.Major != NodeMajor) {
+	// An older release of it is replaced too: Node's point releases are
+	// often security releases, and the webmail faces the network.
+	if wantHostWebmail && (f.Node.Path != host.OwnPath || f.Node.Major != NodeMajor || NodeBehind(f.Node)) {
 		needs = append(needs, nodeNeed(f))
 	}
 	var out []Need
@@ -357,8 +361,41 @@ func composeNeed(f host.Facts) Need {
 	return n
 }
 
+// NodePinned is the Node release a host webmail runs on, without the "v".
+func NodePinned() string { return strings.TrimPrefix(nodeVersion, "v") }
+
+// NodeBehind is whether n is the installer's own Node at an older release
+// than the pinned one. An install made by an older installer is brought up
+// to the pin; a newer one is never taken down to it.
+func NodeBehind(n host.Node) bool {
+	return n.Path == host.OwnPath && n.Major == NodeMajor && olderRelease(n.Version, NodePinned())
+}
+
+// olderRelease is whether a ("26.11.1") is before b. A version that can't be
+// read isn't called older: the survey has already said what is wrong with it.
+func olderRelease(a, b string) bool {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	if len(pa) != 3 || len(pb) != 3 {
+		return false
+	}
+	for i := range pa {
+		x, errA := strconv.Atoi(pa[i])
+		y, errB := strconv.Atoi(pb[i])
+		if errA != nil || errB != nil {
+			return false
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
+
 func nodeNeed(f host.Facts) Need {
 	n := Need{Name: "node", Because: "a host install of the webmail"}
+	if NodeBehind(f.Node) {
+		n.Have = f.Node.Version
+	}
 	arch := goarch()
 	sum, ok := nodeSHA[arch]
 	if !ok {
@@ -371,6 +408,9 @@ func nodeNeed(f host.Facts) Need {
 		fmt.Sprintf("fetch Node %s (%s) and check it against its pinned checksum", nodeVersion, arch),
 		"unpack it into /opt/inbuxa/node, used by the webmail's unit and nothing else",
 	}
+	if n.Have != "" {
+		n.Actions[1] = "unpack it beside /opt/inbuxa/node, then swap it in for Node " + n.Have
+	}
 	n.steps = []step{
 		{"fetching node " + nodeVersion, func(ctx context.Context, log io.Writer) error {
 			tmp, cleanup, err := fetchToTemp(ctx, log, url, sum, "inbuxa-node.tar.xz")
@@ -378,18 +418,53 @@ func nodeNeed(f host.Facts) Need {
 				return err
 			}
 			defer cleanup()
-			// A different version unpacked over the old one would leave
-			// the old one's files behind it.
-			if err := os.RemoveAll("/opt/inbuxa/node"); err != nil {
-				return err
-			}
-			if err := os.MkdirAll("/opt/inbuxa/node", 0o755); err != nil {
-				return err
-			}
-			return run(ctx, log, "tar", "-xJf", tmp, "-C", "/opt/inbuxa/node", "--strip-components=1")
+			return swapInNode(ctx, log, tmp, nodeDir)
 		}},
 	}
 	return n
+}
+
+// nodeDir is where the installer's own Node lives; host.OwnPath is its binary.
+const nodeDir = "/opt/inbuxa/node"
+
+// swapInNode unpacks a Node tarball beside dir and only then puts it in
+// dir's place. Unpacking over the old one would leave its files behind, and
+// removing the old one first would leave a running webmail's next restart
+// with no Node at all if the unpack then failed. A webmail still running on
+// the old files keeps them until it is restarted.
+func swapInNode(ctx context.Context, log io.Writer, tarball, dir string) error {
+	next, prev := dir+".next", dir+".prev"
+	for _, d := range []string{next, prev} {
+		if err := os.RemoveAll(d); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(next, 0o755); err != nil {
+		return err
+	}
+	if err := run(ctx, log, "tar", "-xJf", tarball, "-C", next, "--strip-components=1", "--no-same-owner"); err != nil {
+		os.RemoveAll(next)
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(next, "bin", "node")); err != nil {
+		os.RemoveAll(next)
+		return fmt.Errorf("the archive has no bin/node")
+	}
+	had := true
+	if err := os.Rename(dir, prev); err != nil {
+		if !os.IsNotExist(err) {
+			os.RemoveAll(next)
+			return err
+		}
+		had = false
+	}
+	if err := os.Rename(next, dir); err != nil {
+		if had {
+			os.Rename(prev, dir)
+		}
+		return err
+	}
+	return os.RemoveAll(prev)
 }
 
 func dockerPackage(family string) string {
@@ -469,7 +544,12 @@ func Resolve(ctx context.Context, log io.Writer, needs []Need) error {
 func Describe(needs []Need) string {
 	var b strings.Builder
 	for _, n := range needs {
-		if n.Fixable {
+		if n.Fixable && n.Have != "" {
+			fmt.Fprintf(&b, "  %s %s is older than this installer's, for %s. The installer can:\n", n.Name, n.Have, n.Because)
+			for _, a := range n.Actions {
+				fmt.Fprintf(&b, "      %s\n", a)
+			}
+		} else if n.Fixable {
 			fmt.Fprintf(&b, "  %s is missing, for %s. The installer can:\n", n.Name, n.Because)
 			for _, a := range n.Actions {
 				fmt.Fprintf(&b, "      %s\n", a)
