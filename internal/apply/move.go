@@ -157,7 +157,7 @@ func beginMove(ctx context.Context, o plan.Options, from plan.Shape, f host.Fact
 		return nil, err
 	}
 	m.archive = filepath.Join(m.dir, "backups", "server-host-"+stamp+".tar.gz")
-	if err := runQuiet(ctx, "tar", "-czf", m.archive, "-C", m.dir, "server"); err != nil {
+	if err := tarGz(ctx, m.archive, exec.CommandContext(ctx, "tar", "-cf", "-", "-C", m.dir, "server")); err != nil {
 		runQuiet(ctx, "systemctl", "start", HostServerUnit)
 		return nil, fmt.Errorf("archiving the server's data, so nothing was changed: %w", err)
 	}
@@ -475,7 +475,7 @@ func (m *serverMove) clearForCopy(ctx context.Context, hs hostServer) error {
 		return nil
 	}
 	name := filepath.Join(m.dir, "backups", "server-host-earlier-"+time.Now().UTC().Format("20060102T150405Z")+".tar.gz")
-	if err := runQuiet(ctx, "tar", "-czf", name, "-C", m.dir, "server"); err != nil {
+	if err := tarGz(ctx, name, exec.CommandContext(ctx, "tar", "-cf", "-", "-C", m.dir, "server")); err != nil {
 		return fmt.Errorf("archiving what an earlier install left in %s: %w", hs.home(), err)
 	}
 	m.log.Info("%s held an earlier install's data: archived to %s and emptied", hs.home(), name)

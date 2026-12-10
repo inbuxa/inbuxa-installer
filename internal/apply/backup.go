@@ -110,7 +110,7 @@ func backupHostServer(ctx context.Context, dir string, log Log) (string, error) 
 	if err := runQuiet(ctx, "systemctl", "stop", HostServerUnit); err != nil {
 		return "", err
 	}
-	tarErr := runQuiet(ctx, "tar", "-czf", name, "-C", dir, "server")
+	tarErr := tarGz(ctx, name, exec.CommandContext(ctx, "tar", "-cf", "-", "-C", dir, "server"))
 	if startErr := runQuiet(ctx, "systemctl", "start", HostServerUnit); startErr != nil && tarErr == nil {
 		tarErr = fmt.Errorf("the archive %s was written, but starting the server again failed: %w", name, startErr)
 	}

@@ -211,22 +211,13 @@ func archiveVolumes(ctx context.Context, dir, from string) (string, error) {
 	}
 	name := filepath.Join(backups, fmt.Sprintf("server-%s-%s.tar.gz", from, time.Now().UTC().Format("20060102T150405Z")))
 	image := strings.TrimSuffix(DefaultServerImage, ":"+tagOf(DefaultServerImage)) + ":" + from
-	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return "", err
-	}
-	var stderr strings.Builder
+	// The container's tar only reads; the installer compresses, on every
+	// core (archive.go).
 	cmd := exec.CommandContext(ctx, docker.CLI, "run", "--rm", "--user", "0", "--entrypoint", "tar",
 		"-v", "inbuxa_inbuxa-etc:/archive/etc:ro", "-v", "inbuxa_inbuxa-data:/archive/data:ro",
-		image, "-czf", "-", "-C", "/archive", ".")
-	cmd.Stdout, cmd.Stderr = f, &stderr
-	err = cmd.Run()
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		os.Remove(name)
-		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+		image, "-cf", "-", "-C", "/archive", ".")
+	if err := tarGz(ctx, name, cmd); err != nil {
+		return "", err
 	}
 	return name, nil
 }
@@ -283,7 +274,7 @@ func upgradeServerHost(ctx context.Context, dir string, s Step, backup bool, log
 			return err
 		}
 		name := filepath.Join(backups, fmt.Sprintf("server-%s-%s.tar.gz", s.From, time.Now().UTC().Format("20060102T150405Z")))
-		if err := runQuiet(ctx, "tar", "-czf", name, "-C", dir, "server"); err != nil {
+		if err := tarGz(ctx, name, exec.CommandContext(ctx, "tar", "-cf", "-", "-C", dir, "server")); err != nil {
 			runQuiet(ctx, "systemctl", "start", HostServerUnit)
 			return fmt.Errorf("archiving the server's data, so nothing was changed: %w", err)
 		}
