@@ -950,6 +950,19 @@ func upgradeCmd(args []string) int {
 		}
 		fmt.Printf("  %-8s %-10s %s\n", s.Component, s.Shape, mark)
 	}
+	// The webmail's Node on the host moves with the installer, whether or
+	// not the webmail's own release does.
+	node := host.SurveyNode(context.Background())
+	nodeDue := (len(want) == 0 || want[string(plan.Webmail)]) && apply.NodeDue(st, node)
+	webmailDue := false
+	for _, s := range steps {
+		if s.Component == plan.Webmail && s.Due() {
+			webmailDue = true
+		}
+	}
+	if nodeDue {
+		fmt.Printf("  %-8s %-10s %s\n", "node", plan.Host, node.Version+" -> "+deps.NodePinned())
+	}
 	// A server installed before #70 writes no log files, and is given them
 	// here when there is an API key to do it with.
 	logFiles := apply.LogFilesDue(st)
@@ -970,7 +983,7 @@ func upgradeCmd(args []string) int {
 			fmt.Println("\nThe server is restarted once: " + apply.ServerLimitNote + ".")
 		}
 	}
-	if due == 0 && !limit && (*check || !logFiles || *key == "") {
+	if due == 0 && !nodeDue && !limit && (*check || !logFiles || *key == "") {
 		fmt.Println("\nNothing to do: this is what this installer installs. A newer installer brings newer releases.")
 		if logFiles {
 			fmt.Println("\nBut " + apply.LogFilesHint + ".")
@@ -981,9 +994,12 @@ func upgradeCmd(args []string) int {
 	// act on: 10 when something can be upgraded, 0 when nothing can. It never
 	// changes anything, so it needs neither --yes nor root.
 	if *check {
-		if due > 0 {
+		switch {
+		case due > 0:
 			fmt.Printf("\n%d component(s) can be upgraded. Run `inbuxa upgrade` to apply.\n", due)
-		} else {
+		case nodeDue:
+			fmt.Println("\nThe webmail's Node can be upgraded. Run `inbuxa upgrade` to apply.")
+		default:
 			fmt.Println("\nThe server's open-file limit can be raised. Run `inbuxa upgrade` to apply.")
 		}
 		return 10
@@ -1029,6 +1045,13 @@ func upgradeCmd(args []string) int {
 	// first and the release's own restart brings it in.
 	if limit && serverDue {
 		if err := apply.AddServerLimit(st.Dir); err != nil {
+			fmt.Fprintln(os.Stderr, "\nstopped: "+err.Error())
+			return 1
+		}
+	}
+	// Node first, so a webmail release that is also due starts on it.
+	if nodeDue {
+		if err := apply.UpgradeNode(context.Background(), st, f, !webmailDue, &printer{}); err != nil {
 			fmt.Fprintln(os.Stderr, "\nstopped: "+err.Error())
 			return 1
 		}

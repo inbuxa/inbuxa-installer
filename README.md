@@ -140,6 +140,12 @@ This is early. What is built:
   the server, which may convert its store on first start, it is stopped and
   its own data archived into `<dir>/backups` (`--no-backup` to skip; a store
   kept elsewhere, PostgreSQL or S3, is backed up where it lives).
+  A webmail on the host whose Node is older than the one this installer
+  pins has its Node moved first (Node's point releases carry its security
+  fixes): the new one is unpacked beside the old and swapped in, and the
+  webmail is restarted on it even when its own release isn't due.
+  `install --install-deps` and `deps --webmail host --install` replace an
+  older one the same way.
   A server installed before the installer turned on its log files (#70)
   writes none, so the console's Logs page is empty: `--key -` with an API
   key made in the console gives it them, upgrade due or not. They go to
