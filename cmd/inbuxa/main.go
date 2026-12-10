@@ -775,6 +775,19 @@ func upgradeCmd(args []string) int {
 		}
 		fmt.Printf("  %-8s %-10s %s\n", s.Component, s.Shape, mark)
 	}
+	// The webmail's Node on the host moves with the installer, whether or
+	// not the webmail's own release does.
+	node := host.SurveyNode(context.Background())
+	nodeDue := (len(want) == 0 || want[string(plan.Webmail)]) && apply.NodeDue(st, node)
+	webmailDue := false
+	for _, s := range steps {
+		if s.Component == plan.Webmail && s.Due() {
+			webmailDue = true
+		}
+	}
+	if nodeDue {
+		fmt.Printf("  %-8s %-10s %s\n", "node", plan.Host, node.Version+" -> "+deps.NodePinned())
+	}
 	// A server container from before #122 has the runtime's default
 	// open-file limit, and only this brings it the one the installer writes
 	// today: an upgrade otherwise moves image tags and nothing else.
@@ -792,7 +805,7 @@ func upgradeCmd(args []string) int {
 			fmt.Println("\nThe server is restarted once: " + apply.ServerLimitNote + ".")
 		}
 	}
-	if due == 0 && !limit {
+	if due == 0 && !nodeDue && !limit {
 		fmt.Println("\nNothing to do: this is what this installer installs. A newer installer brings newer releases.")
 		return 0
 	}
@@ -823,6 +836,13 @@ func upgradeCmd(args []string) int {
 	// first and the release's own restart brings it in.
 	if limit && serverDue {
 		if err := apply.AddServerLimit(st.Dir); err != nil {
+			fmt.Fprintln(os.Stderr, "\nstopped: "+err.Error())
+			return 1
+		}
+	}
+	// Node first, so a webmail release that is also due starts on it.
+	if nodeDue {
+		if err := apply.UpgradeNode(context.Background(), st, f, !webmailDue, &printer{}); err != nil {
 			fmt.Fprintln(os.Stderr, "\nstopped: "+err.Error())
 			return 1
 		}
