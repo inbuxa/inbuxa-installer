@@ -1,3 +1,3 @@
 module git.coffeylabs.org/inbuxa/inbuxa-installer
 
-go 1.26.11
+go 1.26.12
