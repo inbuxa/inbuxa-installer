@@ -10,6 +10,12 @@
 # Bounded so it can never starve the mail server: 4 cores, 8 GB. Four slots
 # match the classifier's default of four requests in flight (inbuxa:AiLimits
 # maxConcurrentCalls), each with a 4096-token context.
+#
+# --cache-ram caps llama.cpp's prompt cache, which defaults to 8192 MiB. On
+# top of the model and KV cache (~6.6 GB) that does not fit under
+# MemoryMax=8G, and a busy node ends up with gigabytes in swap. Every message
+# is a different prompt, so only the shared system-prompt prefix is worth
+# caching; 512 MiB holds it.
 [Unit]
 Description=inbuxa local AI model (llama.cpp, Qwen3 4B Instruct 2507)
 After=mail-netns.service
@@ -23,6 +29,7 @@ ExecStart=/opt/llama/b11160/llama-b11160/llama-server \
     --alias qwen3-4b-instruct-2507 \
     --host 127.0.0.1 --port 8080 \
     --threads 4 --parallel 4 --ctx-size 16384 \
+    --cache-ram 512 \
     --no-webui
 DynamicUser=yes
 CPUQuota=400%
