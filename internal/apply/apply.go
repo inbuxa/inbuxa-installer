@@ -172,6 +172,30 @@ func Run(ctx context.Context, p plan.Plan, f host.Facts, log Log) (*Result, erro
 			stack.PassThrough, fitRouter = true, true
 		}
 	}
+	// #120: the server's configuration and mail under <dir>/volumes. A new
+	// install is set up that way, and so is a server moved in from the host,
+	// whose data is copied anyway. One from before keeps its named volumes
+	// until it is run with --data-in-dir: moving them stops the server for
+	// as long as copying the whole store takes, so it is never done unasked.
+	moveData := false
+	if !onHost {
+		docker.UseRuntime(f.Runtime)
+		prior, err := state.Load()
+		switch {
+		case err == nil && prior.Installed() && prior.DataInDir, moveFrom == plan.Host:
+			stack.ServerVolumesDir = VolumesDir(dir)
+		case err == nil && prior.Installed():
+			if o.DataInDir {
+				stack.ServerVolumesDir, moveData = VolumesDir(dir), true
+			}
+		case namedVolumeHoldsData(ctx):
+			// No install recorded, but a server's volumes with data in
+			// them: an install whose state file is gone, kept as it is.
+			log.Info("the server's volumes from an earlier install are here; it keeps them (--data-in-dir moves them)")
+		default:
+			stack.ServerVolumesDir = VolumesDir(dir)
+		}
+	}
 	if o.Local {
 		// Nothing is published and nothing is certified: the addresses are
 		// the loopback binds, which is what the front ends are told to use.
@@ -343,7 +367,7 @@ func Run(ctx context.Context, p plan.Plan, f host.Facts, log Log) (*Result, erro
 		} else if snippets && !stack.PassThrough {
 			log.Info("your web server still terminates TLS for the server's names: run this again with --key to pass them through to it instead (#48)")
 		}
-		res, err := converge(ctx, o, stack, cmp, hs, serverChanged, existing, f, log)
+		res, err := converge(ctx, o, stack, cmp, hs, serverChanged, moveData, existing, f, log)
 		if err == nil && caddyChanged {
 			// New names, or a front end added or taken off: without this
 			// Caddy kept serving, and certifying, the old ones.
@@ -422,6 +446,9 @@ func Run(ctx context.Context, p plan.Plan, f host.Facts, log Log) (*Result, erro
 			return nil, withLogs(ctx, err, srvLogs, "server")
 		}
 	} else {
+		if err := sourcesFor(dir, stack.ServerVolumesDir != "").prepare(); err != nil {
+			return nil, err
+		}
 		boot := cmp
 		boot.Files = []string{override}
 		boot.Env = []string{"INBUXA_BOOTSTRAP_ADMIN=admin:" + bootPass}
@@ -692,6 +719,7 @@ func Run(ctx context.Context, p plan.Plan, f host.Facts, log Log) (*Result, erro
 		recordOptions(st, o)
 		st.PassThrough = stack.PassThrough
 		st.LogFiles = logFiles
+		st.DataInDir = stack.ServerVolumesDir != ""
 		st.Shapes = map[string]string{}
 		for _, c := range []plan.Component{plan.Server, plan.Console, plan.Webmail} {
 			if sh := o.Shape(c); sh != plan.Skip {
@@ -750,7 +778,7 @@ func waitForCertificate(ctx context.Context, srv *jmap.Client, log Log, domainID
 // Nothing touches the mail: data volumes are left alone, and a component
 // that is removed can be added back with what it had.
 func converge(ctx context.Context, o plan.Options, stack compose.Stack, cmp docker.Compose, hs *hostServer,
-	serverChanged bool, st *state.State, f host.Facts, log Log) (*Result, error) {
+	serverChanged, moveData bool, st *state.State, f host.Facts, log Log) (*Result, error) {
 
 	res := &Result{
 		Dir: o.Dir, ConsoleURL: stack.ConsoleURL, WebmailURL: stack.WebmailURL,
@@ -774,6 +802,27 @@ func converge(ctx context.Context, o plan.Options, stack compose.Stack, cmp dock
 	if err != nil {
 		return res, err
 	}
+	// --data-in-dir (#120): the volumes copied into <dir>/volumes. The
+	// compose file already names the directories; if the copy can't be
+	// made it is written back, so nothing brings the server up on empty
+	// ones.
+	if moveData {
+		onVolumes, err := serverOnNamedVolumes(ctx, cmp)
+		if err == nil && onVolumes {
+			err = moveVolumesToDir(ctx, cmp, o.Dir, log)
+			moved = moved || err == nil
+		}
+		if err != nil {
+			stack.ServerVolumesDir = ""
+			if _, werr := compose.Write(o.Dir, &stack); werr != nil {
+				return res, fmt.Errorf("%w; and writing compose.yaml back for the volumes failed: %v", err, werr)
+			}
+			return res, err
+		}
+	}
+	if err := sourcesFor(o.Dir, stack.ServerVolumesDir != "").prepare(); err != nil {
+		return res, err
+	}
 
 	log.Step("bringing the stack in line with the file")
 	if err := cmp.Run(ctx, "up", "-d", "--remove-orphans"); err != nil {
@@ -783,14 +832,14 @@ func converge(ctx context.Context, o plan.Options, stack compose.Stack, cmp dock
 		// A server that finds no configuration starts in bootstrap mode and
 		// says so. That would mean the move missed something; the old
 		// volumes are still there to put back.
-		if err := waitFor(ctx, log, "the server to come back on its named volumes", 120*time.Second, func(ctx context.Context) error {
+		if err := waitFor(ctx, log, "the server to come back with its data", 120*time.Second, func(ctx context.Context) error {
 			return live(ctx, "http://"+stack.ServerBind)
 		}); err != nil {
 			return res, withLogs(ctx, err, cmp, "server")
 		}
 		if strings.Contains(cmp.Logs(ctx, "server", 400), "bootstrap mode") {
 			return res, fmt.Errorf("the server came back in bootstrap mode after its data was moved; " +
-				"its previous volumes are untouched, see `docker volume ls` and issue #5")
+				"its previous volumes are untouched, see `docker volume ls` and issues #5 and #120")
 		}
 		log.Info("the server came back with its configuration")
 	}
@@ -822,6 +871,7 @@ func converge(ctx context.Context, o plan.Options, stack compose.Stack, cmp dock
 		}
 	}
 
+	st.DataInDir = stack.ServerVolumesDir != ""
 	saveState(st, o, f, log)
 	return res, nil
 }
@@ -879,6 +929,7 @@ func convergeHost(ctx context.Context, o plan.Options, stack compose.Stack, cmp 
 			return res, withLogs(ctx, err, hs, "server")
 		}
 	}
+	st.DataInDir = false // the server is on the host now: <dir>/server
 	saveState(st, o, f, log)
 	return res, nil
 }

@@ -59,10 +59,18 @@ services:
       - "{{.}}:{{.}}"
 {{- end}}
     volumes:
-      # Where the image keeps its configuration and its data. Installs made
-      # before this was corrected are moved over on their next run.
+      # Where the image keeps its configuration and its data.
+{{- if .ServerVolumesDir}}
+      # Here, under the deployment directory; :z lets the server and the
+      # installer's own helpers share them under SELinux.
+      - {{.ServerVolumesDir}}/inbuxa-etc:/etc/inbuxa:z
+      - {{.ServerVolumesDir}}/inbuxa-data:/var/lib/inbuxa:z
+{{- else}}
+      # Installs made before this was corrected are moved over on their
+      # next run.
       - inbuxa-etc:/etc/inbuxa
       - inbuxa-data:/var/lib/inbuxa
+{{- end}}
 {{- if .CABundle}}
       # The system roots plus the private ACME CA, so the server can reach it.
       - ./ca-bundle.crt:/etc/ssl/certs/ca-certificates.crt:ro
@@ -221,11 +229,11 @@ networks:
         - subnet: {{.IPv6Subnet}}
 {{- end}}
 {{- end}}
-{{- if or .Server .Proxy}}
+{{- if or (and .Server (not .ServerVolumesDir)) .Proxy}}
 
 volumes:
 {{- end}}
-{{- if .Server}}
+{{- if and .Server (not .ServerVolumesDir)}}
   inbuxa-etc:
   inbuxa-data:
 {{- end}}

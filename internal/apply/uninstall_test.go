@@ -40,6 +40,19 @@ func TestUninstallKeepsTheDataUnlessPurged(t *testing.T) {
 	}
 }
 
+func TestUninstallKeepsTheVolumesDirectory(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte("services:\n  server:\n"), 0o640)
+	st := &state.State{Dir: dir, DataInDir: true, Shapes: map[string]string{"server": "container"}}
+	all := func(l []string) string { return strings.Join(l, "\n") }
+	if r := UninstallPlan(st, false); !strings.Contains(all(r.Keep), filepath.Join(dir, "volumes")) || strings.Contains(all(r.Keep), "inbuxa_inbuxa-data") {
+		t.Errorf("kept: %v", r.Keep)
+	}
+	if r := UninstallPlan(st, true); !strings.Contains(all(r.Remove), filepath.Join(dir, "volumes")) {
+		t.Errorf("purge does not remove %s: %v", filepath.Join(dir, "volumes"), r.Remove)
+	}
+}
+
 func TestUninstallOnTheHost(t *testing.T) {
 	st := &state.State{Dir: t.TempDir(), Shapes: map[string]string{"server": "host", "console": "host", "webmail": "host"},
 		ServerURL: ""}

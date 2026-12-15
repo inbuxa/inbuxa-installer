@@ -119,8 +119,8 @@ on_host && ok "inbuxa-server is running on the host" || bad "inbuxa-server is no
 in_container && bad "a server container still runs" || ok "no server container runs"
 grep -q '"path":"/var/lib/inbuxa/server/data/"' $DIR/server/config.json && ok "its configuration points at $DIR/server/data/" || bad "config.json: $(cat $DIR/server/config.json)"
 [ "$(stat -c %U $DIR/server/data)" = inbuxa ] && ok "its data belongs to the inbuxa user" || bad "data owned by $(stat -c %U $DIR/server/data)"
-ls $DIR/backups/server-*.tar.gz >/dev/null 2>&1 && ok "the volumes were archived first" || bad "no archive"
-$(rt) volume inspect inbuxa_inbuxa-data >/dev/null 2>&1 && ok "the volumes are left in place" || bad "the volumes are gone"
+ls $DIR/backups/server-*.tar.gz >/dev/null 2>&1 && ok "the container's data was archived first" || bad "no archive"
+[ -s $DIR/volumes/inbuxa-etc/config.json ] && ok "$DIR/volumes is left in place" || bad "$DIR/volumes is gone"
 [ ! -e /run/systemd/system/inbuxa-server.service.d/inbuxa-setup.conf ] && ok "no loopback fence is left behind" || bad "the setup drop-in is still there"
 ss -ltn | grep -q '0.0.0.0:8080 \|\[::\]:8080 ' && bad "the server's HTTP is on every interface" || ok "the server's HTTP is not on every interface"
 grep -qF "$KEY" <<<"$(cat $DIR/* $DIR/server/*.json /etc/inbuxa/install.json 2>/dev/null)" && bad "the API key was written down" || ok "the API key was not kept"
@@ -138,10 +138,10 @@ in_container && ok "the server runs in its container" || bad "no server containe
 on_host && bad "inbuxa-server still runs on the host" || ok "inbuxa-server is not running on the host"
 [ ! -e /etc/systemd/system/inbuxa-server.service ] && [ ! -e /usr/local/bin/inbuxa-server ] \
   && ok "the unit and the binary are gone" || bad "the host install's unit or binary is left"
-CFG=$($(rt) run --rm --entrypoint cat -v inbuxa_inbuxa-etc:/etc/inbuxa "$(compose config --images | grep inbuxa-server)" /etc/inbuxa/config.json 2>/dev/null)
-grep -q '"path":"/var/lib/inbuxa/"' <<<"$CFG" && ok "its configuration points at /var/lib/inbuxa/ again" || bad "config.json in the volume: $CFG"
+CFG=$(cat $DIR/volumes/inbuxa-etc/config.json 2>/dev/null)
+grep -q '"path":"/var/lib/inbuxa/"' <<<"$CFG" && ok "its configuration points at /var/lib/inbuxa/ again" || bad "config.json in $DIR/volumes: $CFG"
 ls $DIR/backups/server-host-*.tar.gz >/dev/null 2>&1 && ok "the host copy was archived first" || bad "no archive of the host copy"
-grep -q "earlier install" <<<"$OUT" && ok "the volumes' older data was archived, not mixed in" || bad "nothing said about the volumes' older data"
+grep -q "earlier install" <<<"$OUT" && ok "the older data in $DIR/volumes was archived, not mixed in" || bad "nothing said about the older data"
 [ -d $DIR/server/data ] && ok "$DIR/server is left in place" || bad "$DIR/server is gone"
 grep -q '"server": "container"' /etc/inbuxa/install.json && ok "the install record says container" || bad "the record: $(grep -o '"server": "[a-z]*"' /etc/inbuxa/install.json)"
 kept "back in a container"

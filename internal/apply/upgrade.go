@@ -184,7 +184,7 @@ func upgradeServerContainer(ctx context.Context, dir string, s Step, cmp docker.
 		if err := cmp.Run(ctx, "stop", "server"); err != nil {
 			return err
 		}
-		name, err := archiveVolumes(ctx, dir, s.From)
+		name, err := archiveVolumes(ctx, dir, s.From, installedSources(dir))
 		if err != nil {
 			cmp.Run(ctx, "start", "server")
 			return fmt.Errorf("archiving the server's data, so nothing was changed: %w", err)
@@ -197,14 +197,15 @@ func upgradeServerContainer(ctx context.Context, dir string, s Step, cmp docker.
 	})
 }
 
-// archiveVolumes tars the server's two named volumes, read-only, with the
-// server's own (old) image, which has tar: nothing else is pulled.
+// archiveVolumes tars the server's configuration and data, read-only, from
+// its named volumes or <dir>/volumes as src says (#120), with the server's
+// own (old) image, which has tar: nothing else is pulled.
 //
 // The archive comes out on the container's standard output and is written
 // here. Mounting <dir>/backups into the container instead is refused under
 // SELinux (Fedora, Rocky) unless the directory is relabelled for containers,
 // which a directory of backups has no business being.
-func archiveVolumes(ctx context.Context, dir, from string) (string, error) {
+func archiveVolumes(ctx context.Context, dir, from string, src serverSources) (string, error) {
 	backups := filepath.Join(dir, "backups")
 	if err := os.MkdirAll(backups, 0o700); err != nil {
 		return "", err
@@ -213,9 +214,8 @@ func archiveVolumes(ctx context.Context, dir, from string) (string, error) {
 	image := strings.TrimSuffix(DefaultServerImage, ":"+tagOf(DefaultServerImage)) + ":" + from
 	// The container's tar only reads; the installer compresses, on every
 	// core (archive.go).
-	cmd := exec.CommandContext(ctx, docker.CLI, "run", "--rm", "--user", "0", "--entrypoint", "tar",
-		"-v", "inbuxa_inbuxa-etc:/archive/etc:ro", "-v", "inbuxa_inbuxa-data:/archive/data:ro",
-		image, "-cf", "-", "-C", "/archive", ".")
+	args := append([]string{"run", "--rm", "--user", "0", "--entrypoint", "tar"}, src.mounts("/archive", true)...)
+	cmd := exec.CommandContext(ctx, docker.CLI, append(args, image, "-cf", "-", "-C", "/archive", ".")...)
 	if err := tarGz(ctx, name, cmd); err != nil {
 		return "", err
 	}

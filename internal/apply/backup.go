@@ -46,7 +46,8 @@ func BackupKind(st *state.State) (kind, refuse string) {
 // should have the operator's go-ahead. It is for a single-machine install;
 // BackupKind says when it will not run, and why.
 //
-// It takes only what lives here: the server's own volumes or its directory. A
+// It takes only what lives here: the server's own volumes, <dir>/volumes or
+// its directory. A
 // store the server keeps elsewhere -- the cluster's PostgreSQL and S3 -- is
 // backed up there, which is why BackupKind refuses on a clustered node rather
 // than write a half archive.
@@ -88,7 +89,7 @@ func backupServerContainer(ctx context.Context, dir string, f host.Facts, log Lo
 	if err := cmp.Run(ctx, "stop", "server"); err != nil {
 		return "", err
 	}
-	name, archErr := archiveVolumes(ctx, dir, ver)
+	name, archErr := archiveVolumes(ctx, dir, ver, installedSources(dir))
 	// Start it again whatever happened; a backup must not leave it down.
 	if startErr := cmp.Run(ctx, "start", "server"); startErr != nil && archErr == nil {
 		archErr = fmt.Errorf("the archive %s was written, but starting the server again failed: %w", name, startErr)

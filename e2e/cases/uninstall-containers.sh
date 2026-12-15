@@ -33,7 +33,7 @@ signs_in && ok "the first mailbox signs in" || bad "no sign-in to start with"
 echo
 echo "==> what it would do"
 DRY="$(/tmp/inbuxa uninstall --dry-run 2>&1)"; rc=$?
-grep -q "inbuxa_inbuxa-data" <<<"$(sed -n '/^Kept:/,$p' <<<"$DRY")" && ok "the server's volumes are kept" || { bad "dry run"; echo "$DRY" | sed 's/^/    /'; }
+grep -q "$DIR/volumes" <<<"$(sed -n '/^Kept:/,$p' <<<"$DRY")" && ok "the server's data is kept" || { bad "dry run"; echo "$DRY" | sed 's/^/    /'; }
 [ "$(containers)" = 3 ] && ok "a dry run changed nothing" || bad "containers: $(containers)"
 OUT="$(/tmp/inbuxa uninstall 2>&1)"; rc=$?
 [ $rc -ne 0 ] && [ "$(containers)" = 3 ] && ok "without --yes, nothing happens" || bad "it ran without --yes"
@@ -45,7 +45,7 @@ echo "==> uninstalling"
 OUT="$(/tmp/inbuxa uninstall --yes 2>&1)"; rc=$?
 [ $rc -eq 0 ] && ok "uninstalled (exit 0)" || { bad "exit $rc"; echo "$OUT" | tail -6 | sed 's/^/    /'; }
 [ "$(containers)" = 0 ] && ok "no containers left" || bad "$(containers) containers left"
-[ "$(volumes)" -ge 2 ] && ok "the volumes are kept ($(volumes))" || bad "the volumes are gone"
+[ -s $DIR/volumes/inbuxa-etc/config.json ] && ok "$DIR/volumes is kept" || bad "$DIR/volumes is gone"
 [ -f $DIR/credentials.txt ] && [ -f $DIR/.env ] && ok "credentials.txt and .env are kept" || bad "the credentials are gone"
 [ ! -f $DIR/compose.yaml ] && ok "the compose file is gone" || bad "compose.yaml is still there"
 /tmp/inbuxa status 2>&1 | grep -q "uninstalled" && ok "status says it was uninstalled, data kept" || bad "status: $(/tmp/inbuxa status 2>&1 | head -2)"
@@ -64,7 +64,7 @@ echo
 echo "==> purged"
 OUT="$(/tmp/inbuxa uninstall --purge --yes 2>&1)"; rc=$?
 [ $rc -eq 0 ] && ok "purged (exit 0)" || { bad "purge exit $rc"; echo "$OUT" | tail -6 | sed 's/^/    /'; }
-[ "$(containers)" = 0 ] && [ "$(volumes)" = 0 ] && ok "no containers, no volumes" || bad "containers $(containers), volumes $(volumes)"
+[ "$(containers)" = 0 ] && [ "$(volumes)" = 0 ] && [ ! -e $DIR/volumes ] && ok "no containers, no volumes, no $DIR/volumes" || bad "containers $(containers), volumes $(volumes), $(ls -d $DIR/volumes 2>/dev/null)"
 [ "$(ls -A $DIR)" = backups ] && ok "only $DIR/backups is left" || bad "left in $DIR: $(ls -A $DIR | tr '\n' ' ')"
 [ ! -f /etc/inbuxa/install.json ] && ok "the install record is gone" || bad "install.json is still there"
 /tmp/inbuxa status 2>&1 | grep -q "Nothing is installed" && ok "status: nothing installed" || bad "status after purge"

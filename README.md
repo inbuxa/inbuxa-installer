@@ -149,8 +149,8 @@ This is early. What is built:
   A server installed before the installer turned on its log files (#70)
   writes none, so the console's Logs page is empty: `--key -` with an API
   key made in the console gives it them, upgrade due or not. They go to
-  `/var/log/inbuxa` on the host and `/var/lib/inbuxa/logs` on the data
-  volume in a container, one file a day, deleted after 30 days on a new
+  `/var/log/inbuxa` on the host and `/var/lib/inbuxa/logs` in the server's
+  data in a container, one file a day, deleted after 30 days on a new
   install (Settings › Security › Security, Log files). They hold IP and email
   addresses.
 
@@ -220,6 +220,16 @@ This is early. What is built:
   stays where it was until you delete it, and a failure on the way puts the
   server back as it was. The interface doesn't offer it yet: it has no key
   to give.
+
+- **Where a server in a container keeps its data** -- in `<dir>/volumes`
+  (`inbuxa-etc` and `inbuxa-data`, bind-mounted), so `--dir` decides where
+  the mail is, as it does for a server on the host (#120). An install made
+  before keeps the runtime's named volumes, under `/var/lib/docker` or
+  `/var/lib/containers`, until `install --data-in-dir` moves them: it checks
+  there is room for a second copy, stops the server while the store is
+  copied (long, for a large store), and keeps the volumes for you to
+  `docker volume rm` once you are sure. If anything fails on the way the
+  server starts again on its volumes as it was. An upgrade never moves them.
 
 The design is in the inbuxa specification (§6.1 and the installer draft);
 the phases are there too.

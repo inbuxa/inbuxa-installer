@@ -29,7 +29,7 @@ func commands() []command {
 		"domain", "mail-host", "console-host", "webmail-host", "email",
 		"server", "console", "webmail", "proxy", "dir", "local",
 		"acme-directory", "acme-ca-root", "install-deps", "key",
-		"dry-run", "yes", "answers",
+		"data-in-dir", "dry-run", "yes", "answers",
 	}
 	join := []string{
 		"key", "console", "webmail", "domain", "console-host", "webmail-host",
