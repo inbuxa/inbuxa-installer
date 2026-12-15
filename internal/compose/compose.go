@@ -110,6 +110,12 @@ type Stack struct {
 	// Dir is the deployment directory, which the proxy configuration for
 	// the operator's own web server names.
 	Dir string
+
+	// ServerVolumesDir, when set, is where the server keeps its
+	// configuration and mail: <dir>/volumes/inbuxa-etc and inbuxa-data,
+	// bind-mounted in place of the named volumes (#120), so --dir holds
+	// the data whatever the runtime's own data root is.
+	ServerVolumesDir string
 }
 
 // ServerNames is every name the server's certificate and the proxy need:

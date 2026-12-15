@@ -111,7 +111,7 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 [ -n "$answered" ] && ok "the mail server still answers for its administrator" || bad "the mail server does not answer"
-$(rt) volume ls --format '{{.Name}}' | grep -q inbuxa-data && ok "the mail is still there: the data volume was not removed" || bad "the data volume is gone"
+[ -n "$(ls -A $DIR/volumes/inbuxa-data 2>/dev/null)" ] && ok "the mail is still there: $DIR/volumes was not removed" || bad "$DIR/volumes/inbuxa-data is gone or empty"
 
 echo
 echo "==> growing it back"

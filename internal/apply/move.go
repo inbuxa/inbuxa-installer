@@ -135,7 +135,7 @@ func beginMove(ctx context.Context, o plan.Options, from plan.Shape, f host.Fact
 		if err := m.cmp.Run(ctx, "stop"); err != nil {
 			return nil, err
 		}
-		name, err := archiveVolumes(ctx, m.dir, tag)
+		name, err := archiveVolumes(ctx, m.dir, tag, installedSources(m.dir))
 		if err != nil {
 			m.cmp.Run(ctx, "start")
 			return nil, fmt.Errorf("archiving the server's data, so nothing was changed: %w", err)
@@ -284,9 +284,9 @@ func (m *serverMove) toHost(ctx context.Context, stack compose.Stack, snippets b
 	// Not its log files (#70): on the host they go to /var/log/inbuxa, and
 	// a copy under the store would never be deleted. They stay in the
 	// volumes with the rest until those are removed.
-	out := exec.CommandContext(ctx, docker.CLI, "run", "--rm", "--user", "0", "--entrypoint", "tar",
-		"-v", "inbuxa_inbuxa-etc:/from/etc:ro", "-v", "inbuxa_inbuxa-data:/from/data:ro",
-		m.oldImage, "-cf", "-", "-C", "/from", "--exclude=./data/"+strings.TrimPrefix(containerLogDir, containerDataPath), ".")
+	from := append([]string{"run", "--rm", "--user", "0", "--entrypoint", "tar"}, installedSources(m.dir).mounts("/from", true)...)
+	out := exec.CommandContext(ctx, docker.CLI, append(from,
+		m.oldImage, "-cf", "-", "-C", "/from", "--exclude=./data/"+strings.TrimPrefix(containerLogDir, containerDataPath), ".")...)
 	in := exec.CommandContext(ctx, "tar", "-xf", "-", "-C", stage)
 	if err := pipe(out, in); err != nil {
 		return back(fmt.Errorf("copying the server's volumes: %w", err))
@@ -334,7 +334,11 @@ func (m *serverMove) toHost(ctx context.Context, stack compose.Stack, snippets b
 	if err := m.cameBack(ctx, "http://"+hostFinalBind, func() string { return hs.Logs(ctx, "server", 400) }); err != nil {
 		return back(withLogs(ctx, err, hs, "server"))
 	}
-	m.log.Info("the server answers on the host; its volumes are left as they were, for `docker volume rm` once you are sure")
+	if installedSources(m.dir).inDir() {
+		m.log.Info("the server answers on the host; %s is left as it was, to delete once you are sure", VolumesDir(m.dir))
+	} else {
+		m.log.Info("the server answers on the host; its volumes are left as they were, for `docker volume rm` once you are sure")
+	}
 	return nil
 }
 
@@ -348,25 +352,30 @@ func (m *serverMove) toContainer(ctx context.Context, stack compose.Stack, snipp
 		return fmt.Errorf("%w; the server is back on the host with its data as it was (archived in %s)", why, m.archive)
 	}
 
-	// Its volumes, made by compose so they belong to the project. Volumes
-	// left from an earlier install in a container hold older data: archived
-	// and emptied, never mixed with this.
+	// Its volumes, made by compose so they belong to the project, or
+	// <dir>/volumes (#120), which is where a server moved in from the host
+	// goes. What is left there from an earlier install in a container holds
+	// older data: archived and emptied, never mixed with this.
+	to := sourcesFor(m.dir, stack.ServerVolumesDir != "")
+	if err := to.prepare(); err != nil {
+		return back(err)
+	}
 	if err := m.cmp.Run(ctx, "create", "server"); err != nil {
 		return back(err)
 	}
 	image := DefaultServerImage
-	left, _ := docker.Output(ctx, "run", "--rm", "--user", "0", "--entrypoint", "sh",
-		"-v", "inbuxa_inbuxa-etc:/to/etc", "-v", "inbuxa_inbuxa-data:/to/data", image,
-		"-c", "ls -A /to/etc /to/data | grep -v '^/to\\|^$' | head -1")
+	helper := func(script string) (string, error) {
+		args := append([]string{"run", "--rm", "--user", "0", "--entrypoint", "sh"}, to.mounts("/to", false)...)
+		return docker.Output(ctx, append(args, image, "-c", script)...)
+	}
+	left, _ := helper("ls -A /to/etc /to/data | grep -v '^/to\\|^$' | head -1")
 	if strings.TrimSpace(left) != "" {
-		name, err := archiveVolumes(ctx, m.dir, tagOf(image))
+		name, err := archiveVolumes(ctx, m.dir, tagOf(image), to)
 		if err != nil {
-			return back(fmt.Errorf("archiving the volumes left from an earlier install: %w", err))
+			return back(fmt.Errorf("archiving the data left from an earlier install: %w", err))
 		}
 		m.log.Info("the server's volumes held an earlier install's data: archived to %s and emptied", name)
-		if _, err := docker.Output(ctx, "run", "--rm", "--user", "0", "--entrypoint", "sh",
-			"-v", "inbuxa_inbuxa-etc:/to/etc", "-v", "inbuxa_inbuxa-data:/to/data", image,
-			"-c", "find /to/etc /to/data -mindepth 1 -delete"); err != nil {
+		if _, err := helper("find /to/etc /to/data -mindepth 1 -delete"); err != nil {
 			return back(err)
 		}
 	}
@@ -390,9 +399,9 @@ func (m *serverMove) toContainer(ctx context.Context, stack compose.Stack, snipp
 		return back(err)
 	}
 	out := exec.CommandContext(ctx, "tar", "-cf", "-", "-C", stage, "etc", "-C", hs.home(), "data")
-	in := exec.CommandContext(ctx, docker.CLI, "run", "--rm", "-i", "--user", "0", "--entrypoint", "sh",
-		"-v", "inbuxa_inbuxa-etc:/to/etc", "-v", "inbuxa_inbuxa-data:/to/data", image,
-		"-c", "tar -xf - -C /to && chown -R "+containerUser+" /to/etc /to/data")
+	into := append([]string{"run", "--rm", "-i", "--user", "0", "--entrypoint", "sh"}, to.mounts("/to", false)...)
+	in := exec.CommandContext(ctx, docker.CLI, append(into, image,
+		"-c", "tar -xf - -C /to && chown -R "+containerUser+" /to/etc /to/data")...)
 	if err := pipe(out, in); err != nil {
 		return back(fmt.Errorf("filling the server's volumes: %w", err))
 	}

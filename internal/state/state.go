@@ -57,6 +57,12 @@ type State struct {
 	// with --key.
 	LogFiles bool `json:"logFiles,omitempty"`
 
+	// DataInDir is whether the server's configuration and mail, in a
+	// container, are kept under <dir>/volumes rather than in the runtime's
+	// named volumes (#120). New installs are; an install from before keeps
+	// its volumes until it is run with --data-in-dir, which moves them.
+	DataInDir bool `json:"dataInDir,omitempty"`
+
 	// Clustered is whether `inbuxa cluster join` pointed this node's server at
 	// a shared store; ClusterRole is the role it was given, empty for the node
 	// that carries every task.

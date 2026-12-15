@@ -339,3 +339,45 @@ func TestEveryContainerLogIsCapped(t *testing.T) {
 		}
 	}
 }
+
+// #120: a new install keeps the server's data under the deployment
+// directory, bind-mounted, and declares no named volumes for it.
+func TestServerDataInTheDeploymentDirectory(t *testing.T) {
+	s := stack(false)
+	s.Proxy = false
+	s.ServerVolumesDir = "/srv/inbuxa/volumes"
+	c, _ := render(t, s)
+	for _, want := range []string{
+		"- /srv/inbuxa/volumes/inbuxa-etc:/etc/inbuxa:z",
+		"- /srv/inbuxa/volumes/inbuxa-data:/var/lib/inbuxa:z",
+	} {
+		if !strings.Contains(c, want) {
+			t.Errorf("compose.yaml lacks %q", want)
+		}
+	}
+	for _, not := range []string{"- inbuxa-data:/var/lib/inbuxa", "\n  inbuxa-data:\n", "\nvolumes:\n"} {
+		if strings.Contains(c, not) {
+			t.Errorf("compose.yaml still has %q:\n%s", not, c)
+		}
+	}
+
+	// With Caddy, its own volumes are still declared, and only those.
+	s.Proxy = true
+	c, _ = render(t, s)
+	if !strings.Contains(c, "\nvolumes:\n") || !strings.Contains(c, "  caddy-data:") || strings.Contains(c, "\n  inbuxa-etc:\n") {
+		t.Errorf("volumes with Caddy:\n%s", c[strings.Index(c, "\nvolumes:"):])
+	}
+}
+
+// An install from before keeps its named volumes.
+func TestServerDataInNamedVolumesUntilMoved(t *testing.T) {
+	c, _ := render(t, stack(false))
+	for _, want := range []string{"- inbuxa-etc:/etc/inbuxa", "- inbuxa-data:/var/lib/inbuxa", "\n  inbuxa-etc:\n", "\n  inbuxa-data:\n"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("compose.yaml lacks %q", want)
+		}
+	}
+	if strings.Contains(c, ":z") {
+		t.Error("named volumes were given an SELinux label")
+	}
+}

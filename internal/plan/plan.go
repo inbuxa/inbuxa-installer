@@ -90,6 +90,10 @@ type Options struct {
 	// it (#48), and giving a server installed before #70 its log files.
 	// Never written down.
 	Key string
+	// DataInDir moves an install whose server keeps its data in the
+	// runtime's named volumes into <dir>/volumes (#120). New installs are
+	// set up that way without it.
+	DataInDir bool
 
 	// Where this came from, when it came from a topology file: the machine's
 	// name in it, and the path, both recorded in the state file so a later
@@ -359,11 +363,17 @@ func Build(f host.Facts, o Options) (Plan, error) {
 		p.Ports = append(p.Ports, 25, 465, 993, 995, 4190)
 		switch s {
 		case Container:
+			// #120: a new install keeps them under --dir; one from before in
+			// its named volumes, unless --data-in-dir moves them.
+			data := "data: " + o.Dir + "/volumes (inbuxa-etc, inbuxa-data)"
+			if f.Existing != "" && !o.DataInDir {
+				data = "data: where this install keeps it, " + o.Dir + "/volumes or the named volumes inbuxa-etc and inbuxa-data"
+			}
 			p.Steps = append(p.Steps, Step{
 				Title: "Start the mail server as a container",
 				Detail: []string{
 					"image: " + release.ServerImage,
-					"volumes: inbuxa-data, inbuxa-etc",
+					data,
 					"ports: 25, 465, 993, 995, 4190, and 8081 on loopback for the proxy",
 				},
 			})

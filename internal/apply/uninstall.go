@@ -58,7 +58,11 @@ func UninstallPlan(st *state.State, purge bool) Removal {
 	if exists(filepath.Join(dir, "compose.yaml")) {
 		r.Remove = append(r.Remove, "the containers of the compose project in "+dir)
 		if st.Shapes["server"] == string(plan.Container) {
-			keepOrRemove("the server's volumes, inbuxa_inbuxa-etc and inbuxa_inbuxa-data (its configuration and mail)")
+			if st.DataInDir {
+				keepOrRemove(VolumesDir(dir) + " (the server's configuration and mail)")
+			} else {
+				keepOrRemove("the server's volumes, inbuxa_inbuxa-etc and inbuxa_inbuxa-data (its configuration and mail)")
+			}
 		}
 		if b, _ := os.ReadFile(filepath.Join(dir, "compose.yaml")); strings.Contains(string(b), "\n  caddy:\n") {
 			keepOrRemove("Caddy's volumes (its certificates and ACME account)")

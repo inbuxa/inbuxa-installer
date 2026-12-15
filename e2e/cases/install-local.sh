@@ -108,11 +108,18 @@ CODE=$(curl -s -o /tmp/login.json -b /tmp/jar -w '%{http_code}' -H 'X-Requested-
 grep -q "urn:ietf:params:jmap:mail" /tmp/login.json && ok "and the session carries the mail capability" || bad "no mail capability in the session"
 
 echo
+echo "==> the server keeps its data in $DIR/volumes (#120)"
+[ -s $DIR/volumes/inbuxa-etc/config.json ] && ok "its configuration is in $DIR/volumes/inbuxa-etc" || bad "no config.json in $DIR/volumes/inbuxa-etc"
+[ "$(stat -c %u:%g $DIR/volumes/inbuxa-data)" = 2000:2000 ] && ok "its data belongs to the image's user" || bad "data owned by $(stat -c %u:%g $DIR/volumes/inbuxa-data)"
+$(rt) volume ls --format '{{.Name}}' | grep -q '^inbuxa_inbuxa-' && bad "named volumes for the server were made: $($(rt) volume ls --format '{{.Name}}' | grep inbuxa_inbuxa- | tr '\n' ' ')" || ok "no named volumes for the server"
+grep -q '"dataInDir": true' /etc/inbuxa/install.json && ok "the install record says so" || bad "the install record doesn't say dataInDir"
+
+echo
 echo "==> the server writes log files, for the console's Logs page (#70)"
-VOL=$($(rt) volume inspect -f '{{.Mountpoint}}' "$($(rt) volume ls -q | grep 'inbuxa-data$' | head -1)" 2>/dev/null)
+VOL=$DIR/volumes/inbuxa-data
 logfile() { ls -t "$VOL"/logs/inbuxa.log.* 2>/dev/null | head -1; }
 for _ in $(seq 1 30); do [ -s "$(logfile)" ] && break; sleep 2; done
-[ -s "$(logfile)" ] && ok "a log file in the server's /var/lib/inbuxa/logs: $(basename "$(logfile)")" || bad "no inbuxa.log.* in the data volume ($VOL/logs)"
+[ -s "$(logfile)" ] && ok "a log file in the server's /var/lib/inbuxa/logs: $(basename "$(logfile)")" || bad "no inbuxa.log.* in $VOL/logs"
 grep -q '"logFiles": true' /etc/inbuxa/install.json && ok "the install record says it has them" || bad "the install record doesn't say logFiles"
 
 echo
