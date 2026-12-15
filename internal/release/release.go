@@ -25,7 +25,7 @@ import (
 )
 
 // ServerVersion is the inbuxa-server release this installer installs.
-const ServerVersion = "27.1-rc.64"
+const ServerVersion = "27.1-rc.65"
 
 // ServerImage is that release as a container image.
 const ServerImage = "registry.coffeylabs.org/inbuxa/inbuxa-server:" + ServerVersion
@@ -52,8 +52,8 @@ const CaddyImage = "docker.io/library/caddy@" + CaddyDigest
 // rather than fetched beside the download: a checksum that arrives with the
 // file only proves the file arrived.
 var ServerSHA256 = map[string]string{
-	"amd64": "110a0e6a8fc7e6c7abf0fff5853085db44a9b1bfa02e94eb974b4cbecb202078",
-	"arm64": "3a8789508886ea3798c424c38420ec433d046847bc23e6b2edfb577ab22d10a6",
+	"amd64": "aded6c5e06112a60700e749ce03a5331bdba05dd22b514815b811839ac74979b",
+	"arm64": "d07acb5f450e5487ad918f9814c8dcd0583b274bd05ac305c7dea78e76d170f8",
 }
 
 // ServerTarball is where the release's tarball for an architecture is.
@@ -68,15 +68,15 @@ func ServerTarball(arch string) string {
 // unavailable until one does. INBUXA_CONSOLE_TARBALL and
 // INBUXA_WEBMAIL_TARBALL name a local file instead, for testing.
 const (
-	ConsoleVersion = "27.1-rc.28"
-	ConsoleSHA256  = "df7c096fb0144adda1ce420a2522843ad5d5b8e99ee916d6b49e45f38b2d0ae5"
-	WebmailVersion = "27.1-rc.19" // its tag is inbuxa-v<this>
+	ConsoleVersion = "27.1-rc.29"
+	ConsoleSHA256  = "29d1403480d421ba88d39bcdbbaad6972b6956b40dbe42ff345f31f83b8a830c"
+	WebmailVersion = "27.1-rc.20" // its tag is inbuxa-v<this>
 )
 
 // WebmailSHA256 is the SHA-256 of each architecture's webmail tarball.
 var WebmailSHA256 = map[string]string{
-	"amd64": "adb313d2348f6bfe44c9290634ccf82f332ab0351b4d902cbb82f06c380fc742",
-	"arm64": "27223901fa07ab4e48f9150b580dbe5df4c9aa83bd2f34fce3c317a43ac03ebe",
+	"amd64": "4385050aedf4145bec99de3cd78523f018bf1dea0ba0ef27a61b624dbfc357f0",
+	"arm64": "60cf8fae4c1379febf944aea227bc377fcaef403e18ed5fcb6cbd800b8bad96d",
 }
 
 // ConsoleTarball is where the console's release tarball is.
@@ -101,8 +101,8 @@ func WebmailTarball(arch string) string {
 //
 // RelaySHA256 is the SHA-256 of each architecture's relay binary.
 var RelaySHA256 = map[string]string{
-	"amd64": "2260f10fdf970f478c4f9445954f3c274ea1a580f7fb92ccc3a8fa0c1b3cf621",
-	"arm64": "3b7822ee4f7f2858c0ddf6dc0a363dade4041dda6662293565f4193c0370cc13",
+	"amd64": "573873fc674a7306ea48dd47400ccdb0e9d7ad8ade38b78766c883c4b868edd3",
+	"arm64": "5ac5f09298b2020b6a810e5f141779459a6845df15d257b08871b002359b4d7a",
 }
 
 // RelayKeys are the inbuxa release keys that sign a relay binary, as
