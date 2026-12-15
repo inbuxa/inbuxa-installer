@@ -37,7 +37,7 @@ grep -q "^volume" <<<"$(server_mount)" && ok "its data is in a named volume: $(s
 echo
 echo "==> the new installer keeps it there"
 OUT="$(/tmp/inbuxa install --local --domain example.test --yes 2>&1)"; rc=$?
-[ $rc -eq 0 ] && ok "converged (exit 0)" || { bad "exit $rc"; echo "$OUT" | tail -8 | sed 's/^/    /'; }
+[ $rc -eq 0 ] && ok "converged (exit 0)" || { bad "exit $rc"; grep -E "stopped:|problem:|cannot" <<<"$OUT" | sed 's/^/    /'; }
 grep -q -- "--data-in-dir moves" <<<"$OUT" && ok "it says --data-in-dir would move it" || bad "no word of --data-in-dir"
 grep -q "^volume" <<<"$(server_mount)" && ok "still in its named volume" || bad "moved unasked: $(server_mount)"
 [ ! -e $DIR/volumes ] && ok "nothing in $DIR/volumes" || bad "$DIR/volumes was made: $(ls -A $DIR/volumes)"
@@ -61,11 +61,12 @@ grep -q '"dataInDir": true' /etc/inbuxa/install.json && ok "the install record s
 echo
 echo "==> and once is enough"
 OUT="$(/tmp/inbuxa install --local --domain example.test --data-in-dir --yes 2>&1)"; rc=$?
-[ $rc -eq 0 ] && ! grep -q "moving the mail server's" <<<"$OUT" && ok "again is a converge, not another move" || { bad "exit $rc"; echo "$OUT" | tail -8 | sed 's/^/    /'; }
+[ $rc -eq 0 ] && ! grep -q "moving the mail server's" <<<"$OUT" && ok "again is a converge, not another move" || { bad "exit $rc"; grep -E "stopped:|problem:|cannot" <<<"$OUT" | sed 's/^/    /'; }
 signs_in && ok "the mailbox still signs in" || bad "sign-in after a second run"
 OUT="$(/tmp/inbuxa backup --yes 2>&1)"; rc=$?
 NAME=$(ls -t $DIR/backups/server-*.tar.gz 2>/dev/null | head -1)
-[ $rc -eq 0 ] && tar -tzf "$NAME" 2>/dev/null | grep -q '^\./etc/config.json$' && ok "a backup archives $DIR/volumes: $(basename "$NAME")" || { bad "backup exit $rc"; echo "$OUT" | tail -4 | sed 's/^/    /'; }
+LIST="$(tar -tzf "$NAME" 2>/dev/null)" # not piped into grep -q: pipefail would see tar's SIGPIPE
+[ $rc -eq 0 ] && grep -q '^\./etc/config.json$' <<<"$LIST" && ok "a backup archives $DIR/volumes: $(basename "$NAME")" || { bad "backup exit $rc, $NAME"; head -5 <<<"$LIST" | sed 's/^/    /'; }
 
 echo
 echo "==> $pass passed, $fail failed"
