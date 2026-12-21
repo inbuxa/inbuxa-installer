@@ -68,8 +68,8 @@ func ServerTarball(arch string) string {
 // unavailable until one does. INBUXA_CONSOLE_TARBALL and
 // INBUXA_WEBMAIL_TARBALL name a local file instead, for testing.
 const (
-	ConsoleVersion = "27.1-rc.29"
-	ConsoleSHA256  = "29d1403480d421ba88d39bcdbbaad6972b6956b40dbe42ff345f31f83b8a830c"
+	ConsoleVersion = "27.1-rc.30"
+	ConsoleSHA256  = "77f804742451fc810ff16b9813bb76d8915fdba18b839175b25b06053ca6a0c3"
 	WebmailVersion = "27.1-rc.20" // its tag is inbuxa-v<this>
 )
 
