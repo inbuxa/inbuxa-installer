@@ -12,7 +12,7 @@ package release
 import "fmt"
 
 // ServerVersion is the inbuxa-server release this installer installs.
-const ServerVersion = "2026.12.12"
+const ServerVersion = "2026.12.22"
 
 // ServerImage is that release as a container image.
 const ServerImage = "registry.coffeylabs.org/inbuxa/inbuxa-server:" + ServerVersion
@@ -40,8 +40,8 @@ const CaddyImage = "docker.io/library/caddy@" + CaddyDigest
 // rather than fetched beside the download: a checksum that arrives with the
 // file only proves the file arrived.
 var ServerSHA256 = map[string]string{
-	"amd64": "0c3efbc754d05c9dcbce29ce3e23aa411042aa4a070f62c597e01f6e3d0bae60",
-	"arm64": "eea19e910578077017a2c05ff5c33dc0708731ee96fa4c5f42e426eb3aed4101",
+	"amd64": "a41bde6b699ab2c62fa692790dfc2eb1f879af11479a4166586d7a686207cb8f",
+	"arm64": "53dc72878e9f4c353231a898f1db61586d57ff7f40c51bf8e90844c40fdb5128",
 }
 
 // ServerTarball is where the release's tarball for an architecture is.
@@ -58,13 +58,13 @@ func ServerTarball(arch string) string {
 const (
 	ConsoleVersion = "2026.10.26.9"
 	ConsoleSHA256  = "b0366ac46b367f9d2437d9ccc6384020c0efafa9a6f2550840d47e72c07232ab"
-	WebmailVersion = "2026.12.7-g69b1d8e" // its tag is inbuxa-v<this>
+	WebmailVersion = "2026.12.20-ge2fb254" // its tag is inbuxa-v<this>
 )
 
 // WebmailSHA256 is the SHA-256 of each architecture's webmail tarball.
 var WebmailSHA256 = map[string]string{
-	"amd64": "74d2fbe0e613ba09fcfcd1e53ce9f73c1ac383603ef7c471b646c4f752d28548",
-	"arm64": "1b378ddd27cbac9d768e4bf5a338f0c1f0d6b2c1afe2553e7600847b8a44b6b1",
+	"amd64": "8b1a6d7c47e930572f495786a0155c380ef36643b4d36d9b19111117edaecccc",
+	"arm64": "db91e362920a13476b92b721fca239bec24ca9b15edd16b5d4a44361392e2c15",
 }
 
 // ConsoleTarball is where the console's release tarball is.
